@@ -109,6 +109,45 @@ for (const t of ['근로기준법 제61조 제1항 제1호', '최종발생연차
   Y + '년 7월 15일', '추가 안내: 부서장과 협의 가능', '회사A', '가상빌딩A', '2020. 1. 1.', '대표이사 (직인)', '수신 확인',
   '@media print', 'window.print()', '인쇄 / PDF로 저장', '사용 예정일 (근로자 기재란)'])
   check('1차 고지서 문구: ' + t, n1.text.includes(t));
+// --- A4 하단 QR 접속 안내 박스 (어르신 친화: 내장 SVG QR, 외부 API 없음) ---
+function decodeQrSvg(htmlText) {
+  const m = htmlText.match(/class="qr"><svg[^>]*viewBox="0 0 (\d+) (\d+)"[^>]*>.*?<path d="([^"]+)"/s);
+  if (!m) return null;
+  const tot = Number(m[1]), n = tot - 8, margin = 4;
+  const g = Array.from({ length: n }, () => new Array(n).fill(0));
+  for (const mm of m[3].matchAll(/M(\d+) (\d+)h(\d+)v1h-\d+z/g)) {
+    const x = Number(mm[1]) - margin, y = Number(mm[2]) - margin, w = Number(mm[3]);
+    for (let k = 0; k < w; k++) g[y][x + k] = 1;
+  }
+  return { tot, n, g };
+}
+function qrLooksValid(qr) {
+  if (!qr || qr.n < 21 || (qr.n - 17) % 4 !== 0) return false;
+  const { n, g } = qr;
+  const finder = (ox, oy) => {
+    const pat = [[1,1,1,1,1,1,1],[1,0,0,0,0,0,1],[1,0,1,1,1,0,1],[1,0,1,1,1,0,1],[1,0,1,1,1,0,1],[1,0,0,0,0,0,1],[1,1,1,1,1,1,1]];
+    for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) if (g[oy + y][ox + x] !== pat[y][x]) return false;
+    return true;
+  };
+  if (!finder(0, 0) || !finder(n - 7, 0) || !finder(0, n - 7)) return false;     // 파인더 3개
+  for (let i = 8; i < n - 8; i++) if (g[6][i] !== (i % 2 === 0 ? 1 : 0)) return false; // 타이밍 행
+  if (g[n - 8][8] !== 1) return false;                                           // 검정 모듈
+  return true;
+}
+const qrChecks = (txt, nm, idt, label) => {
+  check(`${label}: QR 안내 박스 존재`, txt.includes('class="qrbox"') && txt.includes('class="qrcol"') && txt.includes('<svg xmlns="http://www.w3.org/2000/svg"'));
+  check(`${label}: QR 외부 API 미사용(내장 SVG)`, !/chart\.googleapis|api\.qrserver|quickchart|qr-code\.generator/i.test(txt));
+  check(`${label}: 접속 주소(origin) 자동 사용`, txt.includes('class="qrurl">http://test/<'));
+  check(`${label}: QR 코드 구조(파인더·타이밍·검정모듈)`, qrLooksValid(decodeQrSvg(txt)));
+  check(`${label}: 성명·아이디·초기 비밀번호 큰 글씨`, txt.includes(`성명 <b>${nm}</b>`) && txt.includes(`아이디 <b>${idt}</b>`) && txt.includes('초기 비밀번호 <b>1234</b>') && txt.includes('본인이 바꾸셨다면 바꾼 비밀번호'));
+  check(`${label}: 쉬운 사용법 3줄`,
+    txt.includes('① 휴대폰 <b>카메라</b>로 위 QR 코드를 비추고 <b>노란 링크</b>를 누르세요.')
+    && txt.includes('② <b>아이디 · 비밀번호</b>로 로그인하세요.')
+    && txt.includes('③ 본인 <b>촉진 고지서</b> 확인 후 날짜 선택·서명하고 <b>[제출]</b> 누르세요!'));
+  check(`${label}: A4 1장 인쇄 스타일(@media print)`, txt.includes('@media print') && txt.includes('min-height:295mm'));
+};
+qrChecks(n1.text, '홍길동', '홍길동', '1차 고지서');
+
 const n2early = await req('GET', '/api/notice/' + hongId + '?stage=2');
 check('저장 전 2차 통보서는 404', n2early.status === 404);
 const s1k = await api('promotionSave', { id: kimId, stage: '1', date: Y + '-07-06' }, at);
@@ -169,6 +208,7 @@ for (const t of ['미사용 연차유급휴가 사용시기 지정 통보서', '
   Y + '년 7월 5일', '지정일 준수 안내', '대표이사 (직인)', '수신 확인', '@media print'])
   check('2차 통보서 문구: ' + t, n2.text.includes(t));
 
+qrChecks(n2.text, '홍길동', '홍길동', '2차 통보서');
 const ackBad = await api('promotionAck', { signType: '서명' }, ht);
 check('2차 수신확인 서명 없이 거부', ackBad.status === 400);
 const ackK = await api('promotionAck', { signType: '확인', signName: '김철수' }, kt);

@@ -510,6 +510,237 @@ td{text-align:center;word-break:break-all}
 </div>
 </div></body></html>`;
 }
+// ---------- 내장 경량 QR 코드 생성 (외부 API 없이 SVG, byte 모드 · 오류정정 M · 버련 1~10) ----------
+const QR_ECC_PER_BLOCK_M = [10, 16, 26, 18, 24, 16, 18, 22, 22, 26];
+const QR_NUM_BLOCKS_M = [1, 1, 1, 2, 2, 4, 4, 4, 5, 5];
+function qrRawModules(ver) {
+  let result = (16 * ver + 128) * ver + 64;
+  if (ver >= 2) { const numAlign = Math.floor(ver / 7) + 2; result -= (25 * numAlign - 10) * numAlign - 55; }
+  if (ver >= 7) result -= 36;
+  return result;
+}
+function qrGfMul(x, y) {
+  let z = 0;
+  for (let i = 7; i >= 0; i--) {
+    z = (z << 1) ^ ((z >>> 7) * 0x11D);
+    z ^= ((y >>> i) & 1) * x;
+  }
+  return z & 0xFF;
+}
+function qrRsDivisor(degree) {
+  const result = new Uint8Array(degree);
+  result[degree - 1] = 1;
+  let root = 1;
+  for (let i = 0; i < degree; i++) {
+    for (let j = 0; j < degree; j++) {
+      result[j] = qrGfMul(result[j], root);
+      if (j + 1 < degree) result[j] ^= result[j + 1];
+    }
+    root = qrGfMul(root, 0x02);
+  }
+  return result;
+}
+function qrRsRemainder(data, divisor) {
+  const result = new Uint8Array(divisor.length);
+  for (const b of data) {
+    const factor = b ^ result[0];
+    result.copyWithin(0, 1);
+    result[result.length - 1] = 0;
+    for (let i = 0; i < divisor.length; i++) result[i] ^= qrGfMul(divisor[i], factor);
+  }
+  return result;
+}
+function qrPenalty(modules, size) {
+  let score = 0;
+  // 규칙1: 가로·세로 5칸 이상 같은 색
+  for (let y = 0; y < size; y++) {
+    let run = 1;
+    for (let x = 1; x <= size; x++) {
+      if (x < size && modules[y][x] === modules[y][x - 1]) run++;
+      else { if (run >= 5) score += 3 + (run - 5); run = 1; }
+    }
+  }
+  for (let x = 0; x < size; x++) {
+    let run = 1;
+    for (let y = 1; y <= size; y++) {
+      if (y < size && modules[y][x] === modules[y - 1][x]) run++;
+      else { if (run >= 5) score += 3 + (run - 5); run = 1; }
+    }
+  }
+  // 규칙2: 2x2 같은 색 블록
+  for (let y = 0; y < size - 1; y++) for (let x = 0; x < size - 1; x++) {
+    const c = modules[y][x];
+    if (c === modules[y][x + 1] && c === modules[y + 1][x] && c === modules[y + 1][x + 1]) score += 3;
+  }
+  // 규칙3: 파인더 유사 패턴(1:1:3:1:1 + 흰 4칸)
+  const pat1 = [true, false, true, true, true, false, true, false, false, false, false];
+  const pat2 = [false, false, false, false, true, false, true, true, true, false, true];
+  for (let y = 0; y < size; y++) for (let x = 0; x <= size - 11; x++) {
+    let m1 = true, m2 = true;
+    for (let k = 0; k < 11; k++) { if (modules[y][x + k] !== pat1[k]) m1 = false; if (modules[y][x + k] !== pat2[k]) m2 = false; }
+    if (m1) score += 40; if (m2) score += 40;
+  }
+  for (let x = 0; x < size; x++) for (let y = 0; y <= size - 11; y++) {
+    let m1 = true, m2 = true;
+    for (let k = 0; k < 11; k++) { if (modules[y + k][x] !== pat1[k]) m1 = false; if (modules[y + k][x] !== pat2[k]) m2 = false; }
+    if (m1) score += 40; if (m2) score += 40;
+  }
+  // 규칙4: 어두운 칸 비율
+  let dark = 0;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (modules[y][x]) dark++;
+  const total = size * size;
+  score += Math.floor(Math.abs(dark * 20 - total * 10) / total) * 10;
+  return score;
+}
+function qrEncode(text) {
+  const bytes = enc.encode(String(text));
+  let ver = 0, dataCap = 0;
+  for (let v = 1; v <= 10; v++) {
+    const rawCap = Math.floor(qrRawModules(v) / 8) - QR_ECC_PER_BLOCK_M[v - 1] * QR_NUM_BLOCKS_M[v - 1];
+    const countBits = v <= 9 ? 8 : 16;
+    if (4 + countBits + bytes.length * 8 <= rawCap * 8) { ver = v; dataCap = rawCap; break; }
+  }
+  if (!ver) return null;
+  // 비트 스트림 (byte 모드)
+  const bits = [];
+  const pushBits = (val, len) => { for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+  pushBits(0x4, 4);
+  pushBits(bytes.length, ver <= 9 ? 8 : 16);
+  for (const b of bytes) pushBits(b, 8);
+  pushBits(0, Math.min(4, dataCap * 8 - bits.length));
+  while (bits.length % 8) bits.push(0);
+  const data = [];
+  for (let i = 0; i < bits.length; i += 8) { let b = 0; for (let j = 0; j < 8; j++) b = (b << 1) | bits[i + j]; data.push(b); }
+  for (let pad = 0xEC; data.length < dataCap; pad ^= 0xEC ^ 0x11) data.push(pad);
+  // 오류정정 부호 + 블록 인터리병
+  const rawCodewords = Math.floor(qrRawModules(ver) / 8);
+  const numBlocks = QR_NUM_BLOCKS_M[ver - 1];
+  const blockEccLen = QR_ECC_PER_BLOCK_M[ver - 1];
+  const numShortBlocks = numBlocks - (rawCodewords % numBlocks);
+  const shortBlockLen = Math.floor(rawCodewords / numBlocks);
+  const divisor = qrRsDivisor(blockEccLen);
+  const blocks = [];
+  for (let i = 0, k = 0; i < numBlocks; i++) {
+    const dat = data.slice(k, k + shortBlockLen - blockEccLen + (i < numShortBlocks ? 0 : 1));
+    k += dat.length;
+    const ecc = qrRsRemainder(dat, divisor);
+    if (i < numShortBlocks) dat.push(0);
+    blocks.push(dat.concat(Array.from(ecc)));
+  }
+  const codewords = [];
+  for (let i = 0; i < blocks[0].length; i++) {
+    for (let j = 0; j < numBlocks; j++) {
+      if (i !== shortBlockLen - blockEccLen || j >= numShortBlocks) codewords.push(blocks[j][i]);
+    }
+  }
+  // 모듈 배치
+  const size = ver * 4 + 17;
+  const modules = Array.from({ length: size }, () => new Array(size).fill(false));
+  const isFn = Array.from({ length: size }, () => new Array(size).fill(false));
+  const setFn = (x, y, dark) => { if (x >= 0 && x < size && y >= 0 && y < size) { modules[y][x] = dark; isFn[y][x] = true; } };
+  // 타이밍 패턴을 먼저 그리고, 파인더 패턴으로 덮어쓴다 (파인더 열·행을 타이밍이 덮지 않도록)
+  for (let i = 0; i < size; i++) { setFn(6, i, i % 2 === 0); setFn(i, 6, i % 2 === 0); }
+  for (const [cx, cy] of [[3, 3], [size - 4, 3], [3, size - 4]]) {
+    for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+      const d = Math.max(Math.abs(dx), Math.abs(dy));
+      setFn(cx + dx, cy + dy, d !== 2 && d !== 4);
+    }
+  }
+  if (ver >= 2) {
+    const numAlign = Math.floor(ver / 7) + 2;
+    const step = Math.ceil((ver * 4 + 4) / (numAlign * 2 - 2)) * 2;
+    const align = [6];
+    for (let pos = size - 7; align.length < numAlign; pos -= step) align.unshift(pos);
+    for (const ay of align) for (const ax of align) {
+      if ((ax === 6 && ay === 6) || (ax === 6 && ay === size - 7) || (ax === size - 7 && ay === 6)) continue;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++)
+        setFn(ax + dx, ay + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+    }
+  }
+  const drawFormat = mask => {
+    const fdata = mask; // ECC M 의 2비트(00) + 마스크
+    let rem = fdata;
+    for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+    const fbits = ((fdata << 10) | rem) ^ 0x5412;
+    for (let i = 0; i <= 5; i++) setFn(8, i, ((fbits >>> i) & 1) !== 0);
+    setFn(8, 7, ((fbits >>> 6) & 1) !== 0); setFn(8, 8, ((fbits >>> 7) & 1) !== 0); setFn(7, 8, ((fbits >>> 8) & 1) !== 0);
+    for (let i = 9; i < 15; i++) setFn(14 - i, 8, ((fbits >>> i) & 1) !== 0);
+    for (let i = 0; i < 8; i++) setFn(size - 1 - i, 8, ((fbits >>> i) & 1) !== 0);
+    for (let i = 8; i < 15; i++) setFn(8, size - 15 + i, ((fbits >>> i) & 1) !== 0);
+    setFn(8, size - 8, true);
+  };
+  drawFormat(0);
+  if (ver >= 7) {
+    let rem = ver;
+    for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1F25);
+    const vbits = (ver << 12) | rem;
+    for (let i = 0; i < 18; i++) {
+      const dark = ((vbits >>> i) & 1) !== 0;
+      const a = size - 11 + i % 3, b = Math.floor(i / 3);
+      setFn(a, b, dark); setFn(b, a, dark);
+    }
+  }
+  let bitIdx = 0;
+  for (let right = size - 1; right >= 1; right -= 2) {
+    if (right === 6) right = 5;
+    for (let vert = 0; vert < size; vert++) {
+      for (let j = 0; j < 2; j++) {
+        const x = right - j;
+        const upward = ((right + 1) & 2) === 0;
+        const y = upward ? size - 1 - vert : vert;
+        if (!isFn[y][x]) {
+          let dark = false;
+          if (bitIdx < codewords.length * 8) dark = ((codewords[bitIdx >>> 3] >>> (7 - (bitIdx & 7))) & 1) !== 0;
+          modules[y][x] = dark; bitIdx++;
+        }
+      }
+    }
+  }
+  const maskFn = (mask, x, y) => {
+    switch (mask) {
+      case 0: return (x + y) % 2 === 0;
+      case 1: return y % 2 === 0;
+      case 2: return x % 3 === 0;
+      case 3: return (x + y) % 3 === 0;
+      case 4: return (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0;
+      case 5: return (x * y) % 2 + (x * y) % 3 === 0;
+      case 6: return ((x * y) % 2 + (x * y) % 3) % 2 === 0;
+      default: return ((x + y) % 2 + (x * y) % 3) % 2 === 0;
+    }
+  };
+  const applyMask = mask => {
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++)
+      if (!isFn[y][x] && maskFn(mask, x, y)) modules[y][x] = !modules[y][x];
+  };
+  let bestMask = 0, bestScore = Infinity;
+  for (let m = 0; m < 8; m++) {
+    applyMask(m); drawFormat(m);
+    const sc = qrPenalty(modules, size);
+    if (sc < bestScore) { bestScore = sc; bestMask = m; }
+    applyMask(m);
+  }
+  applyMask(bestMask); drawFormat(bestMask);
+  return { ver, size, modules };
+}
+// 모듈 행렬을 인라인 SVG 문자열로 (검은 칸을 가로 맨션으로)
+function qrSvg(text) {
+  let q = null;
+  try { q = qrEncode(text); } catch (e) { q = null; }
+  if (!q) return '';
+  const n = q.size, margin = 4, tot = n + margin * 2;
+  let d = '';
+  for (let y = 0; y < n; y++) {
+    let x = 0;
+    while (x < n) {
+      if (!q.modules[y][x]) { x++; continue; }
+      let x2 = x; while (x2 < n && q.modules[y][x2]) x2++;
+      d += `M${x + margin} ${y + margin}h${x2 - x}v1h-${Math.abs(x2 - x)}z`;
+      x = x2;
+    }
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${tot} ${tot}" shape-rendering="crispEdges" role="img" aria-label="접속 QR 코드"><rect width="${tot}" height="${tot}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+}
+
 // ---------- 연차촉진 고지서 양식 (인쇄/PDF 저장용, A4 1장) ----------
 const NOTICE_CSS = `
 *{box-sizing:border-box}
@@ -519,40 +750,52 @@ body{font-family:"Gulim","굴림","Noto Sans KR","NanumGothic","Malgun Gothic","
 .toolbar button{padding:12px 22px;font-size:16px;font-weight:700;cursor:pointer;border-radius:10px;border:1px solid #0369a1;background:#0369a1;color:#fff;min-height:48px}
 .toolbar .hint{font-size:12.5px;color:#475569}
 .sheet{background:#fff;width:210mm;max-width:calc(100% - 20px);min-height:297mm;margin:14px auto 24px;
-  padding:13mm 16mm 11mm;display:flex;flex-direction:column;box-shadow:0 2px 14px rgba(0,0,0,.14);font-size:13.5px;line-height:1.58;color:#111}
-.docno{display:flex;justify-content:space-between;gap:10px;font-size:10.5px;color:#333;margin-bottom:2.5mm;flex-wrap:wrap}
-h1{font-size:25px;letter-spacing:1px;text-align:center;margin:0 0 1mm;font-weight:800}
-.law{text-align:center;font-size:12px;margin:0 0 2.8mm;color:#222}
+  padding:9mm 15mm 7mm;display:flex;flex-direction:column;box-shadow:0 2px 14px rgba(0,0,0,.14);font-size:12.5px;line-height:1.52;color:#111}
+.docno{display:flex;justify-content:space-between;gap:10px;font-size:10px;color:#333;margin-bottom:1.8mm;flex-wrap:wrap}
+h1{font-size:24px;letter-spacing:1px;text-align:center;margin:0 0 0.8mm;font-weight:800}
+.law{text-align:center;font-size:11.5px;margin:0 0 2.2mm;color:#222}
 .muted{color:#555;font-weight:400}
 table{width:100%;border-collapse:collapse;table-layout:fixed}
-th,td{border:1px solid #222;padding:1.6mm 2.2mm;font-size:12.5px;line-height:1.42;font-weight:400;word-break:keep-all;overflow-wrap:anywhere}
+th,td{border:1px solid #222;padding:1.25mm 2mm;font-size:12px;line-height:1.38;font-weight:400;word-break:keep-all;overflow-wrap:anywhere}
 th{background:#eef1f7;font-weight:700;text-align:center}
 td.c{text-align:center}
-h2{font-size:14.5px;margin:2.8mm 0 1.2mm;font-weight:800}
-p{margin:0 0 1.6mm;text-align:justify;word-break:keep-all}
+h2{font-size:14px;margin:2.1mm 0 1mm;font-weight:800}
+p{margin:0 0 1.25mm;text-align:justify;word-break:keep-all}
 .who th{width:20mm;letter-spacing:4px;text-indent:4px}
 .stat th{text-align:center}
-.stat td{text-align:center;height:8mm;font-size:13.5px}
-.stat.two th{width:42mm;height:7.6mm}.stat.two td{width:auto;height:7.6mm;font-size:13px}
+.stat td{text-align:center;height:6.8mm;font-size:13px}
+.stat.two th{width:42mm;height:6.4mm}.stat.two td{width:auto;height:6.4mm;font-size:12.5px}
 .designated td.pick{text-align:left;padding-left:3.5mm}
-.plan td,.plan th{height:6.4mm}
+.plan td,.plan th{height:5.6mm}
 .plan tr.sum th,.plan tr.sum td{background:#f5f7fb}
-.note{border:1px solid #555;background:#fafafa;padding:1.8mm 2.6mm;margin:1.8mm 0;white-space:pre-wrap;font-size:12.5px;word-break:break-word}
-.spacer{flex:1;min-height:2mm}
-.foot{text-align:center;margin:2.6mm 0 2.2mm}
-.foot .date{font-size:13.5px;margin-bottom:1.6mm}
-.foot .company{font-size:16.5px;font-weight:800;letter-spacing:1px}
-.ack{border-top:1px dashed #888;padding-top:2mm;font-size:12px}
-.ack-t{font-weight:700;margin-bottom:1.6mm}
+.note{border:1px solid #555;background:#fafafa;padding:1.4mm 2.4mm;margin:1.4mm 0;white-space:pre-wrap;font-size:12px;word-break:break-word}
+.spacer{flex:1;min-height:1.5mm}
+.foot{text-align:center;margin:1.8mm 0 1.5mm}
+.foot .date{font-size:13px;margin-bottom:1.2mm}
+.foot .company{font-size:16px;font-weight:800;letter-spacing:1px}
+.ack{border-top:1px dashed #888;padding-top:1.6mm;font-size:11.5px}
+.ack-t{font-weight:700;margin-bottom:1.2mm}
 .ack-row{display:flex;align-items:center;gap:2.2mm;flex-wrap:wrap}
-.signbox{display:inline-flex;align-items:center;justify-content:center;border:1px solid #222;border-radius:2px;min-width:46mm;height:12mm;padding:1mm 2mm;background:#fff}
-.signbox img{max-height:10.5mm;max-width:44mm}
+.signbox{display:inline-flex;align-items:center;justify-content:center;border:1px solid #222;border-radius:2px;min-width:46mm;height:11mm;padding:0.8mm 2mm;background:#fff}
+.signbox img{max-height:9.5mm;max-width:44mm}
+.qrbox{display:flex;gap:3mm;align-items:center;border:1.5px solid #111;border-radius:1.6mm;padding:1.8mm 2.6mm;margin-top:1.8mm;background:#fff;page-break-inside:avoid}
+.qrcol{flex:0 0 auto;width:25mm;text-align:center}
+.qrcol .qr{width:25mm;height:25mm;border:1px solid #111;padding:0.8mm;background:#fff;margin:0 auto}
+.qrcol .qr svg{width:100%;height:100%;display:block}
+.qrcol .qrurl{font-size:6.8px;color:#333;margin-top:0.5mm;word-break:break-all;line-height:1.15}
+.qrtxt{flex:1;min-width:0;line-height:1.36}
+.qrtitle{font-size:12.5px;font-weight:800;margin-bottom:0.7mm;letter-spacing:-0.2px}
+.qrwho{font-size:12.5px;font-weight:700;margin-bottom:0.7mm}
+.qrwho b{font-size:14px;background:#fff3bf;border:1px solid #f1d26b;border-radius:1mm;padding:0 1.3mm;margin:0 0.4mm}
+.qrwho .hint{font-size:10px;font-weight:400;color:#333}
+.qrstep{font-size:11.5px;font-weight:700;margin:0.2mm 0}
+.qrstep b{color:#0b4f8a}
 @page{size:A4;margin:0}
 @media print{
   body{background:#fff}
   .toolbar{display:none}
   /* 한 장에 들어가면 1장으로(아래 여백은 flex spacer로 채움), 내용이 많으면 잘리지 않고 다음 장으로 넘어가게 min-height만 준다 */
-  .sheet{width:210mm;min-height:295mm;max-width:none;margin:0;box-shadow:none;padding:11mm 16mm 9mm;page-break-after:avoid}
+  .sheet{width:210mm;min-height:295mm;max-width:none;margin:0;box-shadow:none;padding:9mm 15mm 7mm;page-break-after:avoid}
 }
 @media(max-width:700px){
   .sheet{min-height:0;padding:16px 12px 20px;font-size:12.5px}
@@ -560,10 +803,18 @@ p{margin:0 0 1.6mm;text-align:justify;word-break:keep-all}
   th,td{padding:5px 4px;font-size:12px}
   .docno{font-size:10px}
   .signbox{min-width:36mm}
+  .qrbox{gap:10px;padding:10px}
+  .qrcol{width:88px}.qrcol .qr{width:88px;height:88px}
+  .qrtitle{font-size:13px}.qrwho{font-size:12.5px}.qrstep{font-size:12px}
 }
 `;
-function promoNoticeHtml(p, stage, set) {
+function promoNoticeHtml(p, stage, set, origin) {
   const year = String(p.year || kstToday().slice(0, 4));
+  // QR 코드에 넣을 접속 주소: 지금 접속 중인 origin(예: https://vacation-manager.<계정>.workers.dev/)을 그대로 사용
+  let appUrl = String(origin || '').trim();
+  if (!/^https?:\/\//i.test(appUrl)) appUrl = 'https://vacation-manager.workers.dev';
+  appUrl = appUrl.replace(/\/+$/, '') + '/';
+  const qrSvgHtml = qrSvg(appUrl);
   const total = Number(p.total) || 0, used = Number(p.used) || 0, remain = Number(p.remain) || 0;
   const fnum = n => String(round2(n)).replace(/\.0+$/, '');
   const fmtKr = v => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[1]}년 ${Number(m[2])}월 ${Number(m[3])}일` : ''; };
@@ -588,6 +839,17 @@ function promoNoticeHtml(p, stage, set) {
 <div class="toolbar"><button onclick="window.print()">인쇄 / PDF로 저장</button><span class="hint">인쇄 창에서 대상을 'PDF로 저장'으로 고르면 파일로 받을 수 있습니다. (A4 1장)</span></div>
 <div class="sheet">`;
   const whoAddr = `${escHtml(company)}${p.building ? ' / ' + escHtml(p.building) : ''}${p.region ? ' (' + escHtml(p.region) + ')' : ''}`;
+  // A4 하단 QR 접속 안내 박스 (어르신도 휴대폰 카메라로 찍어 바로 접속)
+  const qrBox = `<div class="qrbox">
+  <div class="qrcol"><div class="qr">${qrSvgHtml}</div><div class="qrurl">${escHtml(appUrl)}</div></div>
+  <div class="qrtxt">
+    <div class="qrtitle">📱 휴대폰으로 연차촉진 고지서 확인·서명하는 방법</div>
+    <div class="qrwho">성명 <b>${escHtml(p.name || '')}</b> &nbsp; 아이디 <b>${escHtml(p.user || p.name || '')}</b> &nbsp; 초기 비밀번호 <b>1234</b> <span class="hint">(본인이 바꾸셨다면 바꾼 비밀번호)</span></div>
+    <div class="qrstep">① 휴대폰 <b>카메라</b>로 위 QR 코드를 비추고 <b>노란 링크</b>를 누르세요.</div>
+    <div class="qrstep">② <b>아이디 · 비밀번호</b>로 로그인하세요.</div>
+    <div class="qrstep">③ 본인 <b>촉진 고지서</b> 확인 후 날짜 선택·서명하고 <b>[제출]</b> 누르세요!</div>
+  </div>
+</div>`;
   if (Number(stage) === 1) {
     const deadline = p.n1_deadline || addDays(p.n1_date || kstToday(), 10);
     const plan = parseArr(p.plan_dates).map(d => ({ date: String(d.date || ''), days: Number(d.days) || 1 })).filter(d => d.date);
@@ -617,6 +879,7 @@ ${planTable}
 <div class="spacer"></div>
 <div class="foot"><div class="date">${escHtml(fmtKr(p.n1_date || kstToday()))}</div><div class="company">${escHtml(company)} 대표이사 (직인)</div></div>
 ${ackBlock('수신 확인 — 본인은 위 연차유급휴가 사용 촉구서의 내용을 확인하였습니다.', p.plan_name || p.name, p.plan_sign, p.plan_sign_img, p.plan_submitted_at)}
+${qrBox}
 </div></body></html>`;
   }
   // 2차: 미사용 연차유급휴가 사용시기 지정 통보서 (회사 기존 양식 문구 반영)
@@ -653,6 +916,7 @@ ${p.n2_note ? `<div class="note"><b>추가 안내</b><br>${escHtml(p.n2_note)}</
 <div class="spacer"></div>
 <div class="foot"><div class="date">${escHtml(fmtKr(p.n2_date || kstToday()))}</div><div class="company">${escHtml(company)} 대표이사 (직인)</div></div>
 ${ackBlock('수신 확인 — 본인은 위 미사용 연차유급휴가 사용시기 지정 통보를 확인하였습니다.', p.ack_name || p.name, p.ack_sign, p.ack_sign_img, p.ack_submitted_at)}
+${qrBox}
 </div></body></html>`;
 }
 
@@ -1360,7 +1624,7 @@ export default {
         if (!p) return err('연차촉진 고지서를 찾을 수 없습니다.', 404);
         if (stage === 1 && !p.n1_saved_at) return err('아직 작성되지 않은 1차 촉구서입니다.', 404);
         if (stage === 2 && !p.n2_saved_at) return err('아직 작성되지 않은 2차 통보서입니다.', 404);
-        return new Response(promoNoticeHtml(p, stage, await settings(env.DB)),
+        return new Response(promoNoticeHtml(p, stage, await settings(env.DB), url.origin),
           { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
       }
       if (url.pathname.startsWith('/api/pdf/')) {
