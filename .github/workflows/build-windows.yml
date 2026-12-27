@@ -45,27 +45,27 @@ jobs:
           path: dist/VacationManager.exe
           if-no-files-found: error
 
-      - name: Publish release v1.0.0 (PC 클라우드 연동판)
+      - name: Publish release v1.1.0 (PC 클라우드 연동판)
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "v1.0.0"
+          $tag = "v1.1.0"
           $notes = @'
           ## PC용 VacationManager — 클라우드 연동판 (Windows)
 
           **VacationManager.exe** — 실행하면 Cloudflare 클라우드판 화면이 Edge/Chrome 앱 창으로 바로 열립니다.
           직원 명단·신청서는 클라우드(D1)에 저장되므로 PC와 휴대폰에서 같은 내용을 봅니다.
 
-          - 기본 접속 주소: https://vacation-manager.ju78young.workers.dev
+          - 기본 접속 주소: https://vacation-manager.mycutelove00.workers.dev
           - 주소 바꾸기: `%APPDATA%\VacationManager-Cloud\config.json` 의 `url` 값 수정, 또는 `VacationManager.exe --url https://...`
             (`VacationManager.exe --config` 로 설정 파일 열기)
           - 로컬 서버(server.py)를 실행하는 로컬판과는 다른 **클라우드 전용** 실행기입니다.
           '@
           gh release view $tag *> $null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --title "VacationManager v1.0.0 — PC 클라우드 연동판" --notes $notes
+            gh release create $tag --title "VacationManager v1.1.0 — PC 클라우드 연동판" --notes $notes
           } else {
-            gh release edit $tag --title "VacationManager v1.0.0 — PC 클라우드 연동판" --notes $notes
+            gh release edit $tag --title "VacationManager v1.1.0 — PC 클라우드 연동판" --notes $notes
           }
           gh release upload $tag "dist/VacationManager.exe" --clobber
