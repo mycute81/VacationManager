@@ -10,7 +10,7 @@
   2) 환경변수 : VACATION_URL
   3) 실행 파일 옆  VacationManager.config.json  {"url": "https://..."}
   4) %APPDATA%\\VacationManager-Cloud\\config.json  {"url": "https://..."}
-  5) 기본값   : https://vacation-manager.ju78young.workers.dev
+  5) 기본값   : https://vacation-manager.mycutelove00.workers.dev
 
   VacationManager.exe --config  →  설정 파일을 메모장으로 열어 주소를 바꿀 수 있습니다.
 """
@@ -25,7 +25,7 @@ import webbrowser
 from pathlib import Path
 
 APP_NAME = "VacationManager"
-DEFAULT_URL = "https://vacation-manager.ju78young.workers.dev"
+DEFAULT_URL = "https://vacation-manager.mycutelove00.workers.dev"
 WINDOW_SIZE = "1280,900"
 CONFIG_FILE_NAME = "VacationManager.config.json"
 ENV_VAR = "VACATION_URL"
