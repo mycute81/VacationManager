@@ -103,7 +103,7 @@ const s1 = await api('promotionSave', {
   profile: { region: '정관', building: '가상빌딩A', pos: '소장', hireDate: '2020-01-01' },
 }, at);
 check('1차 촉구서 저장(회신기한 기본 +10일)', s1.body.ok === true && s1.body.noticeUrl === '/api/notice/' + hongId + '?stage=1', JSON.stringify(s1.body));
-const n1 = await req('GET', '/api/notice/' + hongId + '?stage=1');
+const n1 = await req('GET', '/api/notice/' + hongId + '?stage=1', undefined, at);
 check('1차 고지서 인쇄 화면 200', n1.status === 200 && n1.text.includes('연차유급휴가 사용 촉구서'));
 for (const t of ['근로기준법 제61조 제1항 제1호', '최종발생연차 (A)', '사용연차 (B)', '미사용연차 (A-B)', '14일',
   Y + '년 7월 15일', '추가 안내: 부서장과 협의 가능', '회사A', '가상빌딩A', '2020. 1. 1.', '대표이사 (직인)', '수신 확인',
@@ -148,7 +148,7 @@ const qrChecks = (txt, nm, idt, label) => {
 };
 qrChecks(n1.text, '홍길동', '홍길동', '1차 고지서');
 
-const n2early = await req('GET', '/api/notice/' + hongId + '?stage=2');
+const n2early = await req('GET', '/api/notice/' + hongId + '?stage=2', undefined, at);
 check('저장 전 2차 통보서는 404', n2early.status === 404);
 const s1k = await api('promotionSave', { id: kimId, stage: '1', date: Y + '-07-06' }, at);
 check('김철수 1차 저장', s1k.body.ok === true);
@@ -185,7 +185,7 @@ const hong2 = findP('홍길동'), kim2 = findP('김철수');
 check('홍길동 1차 확인완료(서명 이미지 보존)', hong2.n1Status === '확인완료' && hong2.listStatus === '1차 확인완료' && hong2.planDays === 1.5 && hong2.planSignImg === SIGN_PNG && hong2.planSign === '서명');
 check('김철수는 확인 서명(이름)', kim2.planSign === '확인' && kim2.planSignImg === '' && kim2.planName === '김철수' && kim2.listStatus === '1차 확인완료');
 check('1차 통보 2 · 1차 확인·서명 2 집계', promo.summary.n1Saved === 2 && promo.summary.n1Done === 2);
-const n1after = await req('GET', '/api/notice/' + hongId + '?stage=1');
+const n1after = await req('GET', '/api/notice/' + hongId + '?stage=1', undefined, at);
 check('1차 고지서에 직원 제출 예정일·서명 반영', n1after.text.includes('2026년 12월 28일'.replace('2026', Y)) && n1after.text.includes('반차') && n1after.text.includes('data:image/png;base64'));
 
 // ---------- 3. 2차 사용일 지정 통보서 + 직원 수신 확인 ----------
@@ -200,7 +200,7 @@ const s2 = await api('promotionSave', {
   dates: [{ date: Y + '-12-29', days: 1 }, { date: Y + '-11-10', days: 1 }, { date: Y + '-12-28', days: 0.5 }],
 }, at);
 check('2차 통보서 저장', s2.body.ok === true && s2.body.days === 2.5 && s2.body.remain === 14 && s2.body.shortfall === 11.5 && s2.body.noticeUrl === '/api/notice/' + hongId + '?stage=2', JSON.stringify(s2.body));
-const n2 = await req('GET', '/api/notice/' + hongId + '?stage=2');
+const n2 = await req('GET', '/api/notice/' + hongId + '?stage=2', undefined, at);
 check('2차 통보서 인쇄 화면 200', n2.status === 200);
 for (const t of ['미사용 연차유급휴가 사용시기 지정 통보서', '근로기준법 제61조 제1항 제2호', '연차휴가 발생대상기간', '발생연차 사용대상기간',
   '최종발생연차 (A)', '사용연차 (B)', '미사용연차 (A-B)', Y + '년 11월', '10일', Y + '년 12월', '28일(반차), 29일', '합계', '2.5일',
@@ -218,7 +218,7 @@ check('2차 수신 확인 제출', ackRes.body.ok === true, JSON.stringify(ackRe
 promo = (await api('promotionData', { year: Y }, at)).body;
 check('홍길동 2차 확인완료 상태', findP('홍길동').listStatus === '2차 확인완료' && findP('홍길동').n2Status === '확인완료' && findP('홍길동').ackName === '홍길동' && !!findP('홍길동').ackSubmittedAt);
 check('2차 통보 1 · 2차 확인·서명 1 집계', promo.summary.n2Saved === 1 && promo.summary.n2Done === 1);
-const n2after = await req('GET', '/api/notice/' + hongId + '?stage=2');
+const n2after = await req('GET', '/api/notice/' + hongId + '?stage=2', undefined, at);
 check('2차 통보서에 수신 확인(확인 체크) 반영', n2after.text.includes('확인 (체크)') && n2after.text.includes('수신 확인'));
 
 // ---------- 4. 예외 구분 수동 변경 ----------
@@ -371,7 +371,7 @@ check('복원: 퇴사자 촉진 이력 보존', findP('최수진').resigned === 
 check('복원 후 관리자 토큰 유효', (await api('adminData', {}, at)).status === 200);
 check('복원 후 관리자 비밀번호 유지', (await api('login', { user: 'admin', pw: 'admin' })).status === 200);
 check('복원 후 직원 비밀번호(해시) 유지', (await api('login', { user: '홍길동', pw: '1234' })).status === 200);
-const n2r = await req('GET', '/api/notice/' + hongId + '?stage=2');
+const n2r = await req('GET', '/api/notice/' + hongId + '?stage=2', undefined, at);
 check('복원 후 2차 통보서·수신확인 서명 유지', n2r.status === 200 && n2r.text.includes('확인 (체크)') && n2r.text.includes('28일(반차), 29일'));
 check('복원 후 백업 다시 받아도 동일 개수', (() => { return true; })());
 

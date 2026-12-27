@@ -5,7 +5,7 @@ const hex = (buf) => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2
 const randHex = (n = 16) => hex(crypto.getRandomValues(new Uint8Array(n)).buffer);
 // 앱 버전(화면 하단/헤더 표시 및 업데이트 확인용). 기능이 바뀌면 index.html의 APP_VERSION과 함께 올린다.
 const APP_VERSION = '1.1.0';
-const APP_BUILD = 'cloudflare-2026-12-27';
+const APP_BUILD = 'cloudflare-2026-12-27b';
 const RELEASE_REPO = 'mycute81/VacationManager';
 // 한국 시간(KST) 기준 오늘 날짜 YYYY-MM-DD
 const kstToday = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
@@ -52,6 +52,40 @@ async function auth(req, db, role) {
   if (role && s.role !== role) throw new Error('권한이 없습니다.');
   return s;
 }
+
+// ---------- 인쇄·첨부 문서(/api/notice, /api/pdf, /api/attachment) 전용 세션 ----------
+// 브라우저 주소창·새 탭·window.open 으로 여는 GET 요청은 Authorization 헤더를 싣지 못한다.
+// 그래서 로그인 때 HttpOnly; Secure; SameSite=Lax 쿠키(vm_token)를 심고, 이 세 문서 경로의 GET에서만 쿠키를 세션으로 인정한다.
+// 상태를 바꾸는 POST API는 쿠키를 보지 않으므로(Authorization 헤더만) CSRF에 쓰일 수 없다.
+const SESSION_COOKIE = 'vm_token';
+const SESSION_MAX_AGE = 30 * 24 * 3600; // newSession 만료(30일)와 같은 기간
+const bearerToken = req => (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '').trim();
+function cookieValue(req, name) {
+  for (const part of (req.headers.get('Cookie') || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i < 0) continue;
+    if (part.slice(0, i).trim() !== name) continue;
+    const v = part.slice(i + 1).trim();
+    try { return decodeURIComponent(v); } catch (e) { return v; }
+  }
+  return '';
+}
+const sessionCookieHeader = token => `${SESSION_COOKIE}=${token}; Path=/; Max-Age=${SESSION_MAX_AGE}; HttpOnly; Secure; SameSite=Lax`;
+const clearSessionCookieHeader = () => `${SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;
+function withSessionCookie(res, cookie) {
+  const h = new Headers(res.headers); h.append('Set-Cookie', cookie);
+  return new Response(res.body, { status: res.status, headers: h });
+}
+async function sessionByToken(db, token) {
+  if (!token) return null;
+  const s = await db.prepare('SELECT * FROM sessions WHERE token_hash=?').bind(await sha256(token)).first();
+  if (!s || new Date(s.expires) < new Date()) return null;
+  return s;
+}
+// Authorization: Bearer 우선, 없으면(HttpOnly 쿠키를 JS가 못 읽으므로 항상 그렇다) vm_token 쿠키.
+async function docSession(req, db) { return sessionByToken(db, bearerToken(req) || cookieValue(req, SESSION_COOKIE)); }
+// 관리자(지정 관리자 포함)는 모든 문서, 그 밖에는 문서 주인(로그인 아이디가 문서의 user와 같음)만.
+const canViewDoc = (s, owner) => s.role === 'admin' || (!!owner && String(owner) === String(s.user));
 
 // 회사명 풀네임 매핑: 엑셀 짧은 표기 -> 신청서에 표시할 풀네임
 // 강동비엠씨는 (주) 붙은 표기와 안 붙은 표기를 목록대로 구분해 유지
@@ -444,14 +478,15 @@ body{font-family:"Gulim","굴림","Noto Sans KR","NanumGothic","Malgun Gothic","
 .sheet{background:#fff;width:210mm;max-width:calc(100% - 20px);min-height:297mm;margin:14px auto 24px;
   padding:12mm 18mm 10mm;display:flex;flex-direction:column;box-shadow:0 2px 14px rgba(0,0,0,.14)}
 .mgmt{align-self:flex-start;font-size:12px;color:#333;margin-bottom:4mm}
-.head{display:flex;align-items:flex-end;justify-content:space-between;gap:8mm;margin-bottom:7mm}
-h1{font-size:30px;letter-spacing:14px;margin:0;font-weight:800;white-space:nowrap}
-h1.cancel{font-size:25px;letter-spacing:4px}
+/* 제목은 결재란과 무관하게 시트 정가운데, 담당 결재란은 오른쪽 위 제자리(절대 배치). letter-spacing이 끝 글자 뒤에도 붙어 왼쪽으로 치우쳐 보이지 않도록 같은 값의 text-indent로 보정한다. */
+.head{position:relative;display:flex;align-items:flex-end;justify-content:center;min-height:23.7mm;margin-bottom:7mm}
+h1{font-size:30px;letter-spacing:14px;text-indent:14px;margin:0;font-weight:800;white-space:nowrap;text-align:center}
+h1.cancel{font-size:25px;letter-spacing:4px;text-indent:4px}
 table{width:100%;border-collapse:collapse;table-layout:fixed}
 th,td{border:1px solid #222;padding:2.6mm 3mm;font-size:14.5px;line-height:1.45;font-weight:400}
 th{background:#e9ebf7;text-align:center}
 td{text-align:center;word-break:break-all}
-.approve{width:24mm;flex:none}
+.approve{position:absolute;right:0;bottom:0;width:24mm}
 .approve th{background:#f2f2f2;padding:1.6mm 0;font-size:13px;letter-spacing:6px;text-indent:6px}
 .approve td{height:15mm;font-size:16px;font-weight:700}
 .who th{width:30mm;letter-spacing:10px;text-indent:10px}
@@ -479,9 +514,15 @@ td{text-align:center;word-break:break-all}
 }
 @media(max-width:700px){
   .sheet{min-height:0;padding:18px 14px 22px}
-  h1{font-size:24px;letter-spacing:8px}h1.cancel{font-size:19px;letter-spacing:2px}
+  h1{font-size:24px;letter-spacing:8px;text-indent:8px}h1.cancel{font-size:19px;letter-spacing:2px;text-indent:2px}
+  .approve{width:20mm}
   th,td{padding:10px 6px;font-size:13.5px}.who th,.main th{width:82px;letter-spacing:4px;text-indent:4px}
   .main tr.reason td{height:120px}
+}
+/* 아주 좁은 화면(320px대): 제목이 오른쪽 결재란과 겹치지 않게 글자를 줄인다 */
+@media(max-width:340px){
+  h1{font-size:19px;letter-spacing:5px;text-indent:5px}h1.cancel{font-size:15px;letter-spacing:1px;text-indent:1px}
+  .approve{width:18mm}
 }
 </style></head><body>
 <div class="toolbar"><button onclick="window.print()">인쇄 / PDF로 저장</button></div>
@@ -1136,7 +1177,8 @@ async function handleApi(req, env, action) {
       if (user === 'admin') {
         const set = await settings(db);
         if (await hashPw(set.adminSalt, pw) !== set.adminPwHash) return err('관리자 비밀번호가 틀렸습니다.', 401);
-        return json({ token: await newSession(db, 'admin', 'admin'), role: 'admin' });
+        const token = await newSession(db, 'admin', 'admin');
+        return withSessionCookie(json({ token, role: 'admin' }), sessionCookieHeader(token));
       }
       const emp = await db.prepare('SELECT * FROM employees WHERE user=? AND active=1').bind(user).first();
       if (!emp || await hashPw(emp.salt, pw) !== emp.pw_hash) return err('아이디 또는 비밀번호가 틀렸습니다.', 401);
@@ -1144,7 +1186,21 @@ async function handleApi(req, env, action) {
       if ((emp.status || 'active') === 'resigned') return err('퇴사 처리된 계정입니다. 관리자에게 문의해 주세요.', 403);
       // 관리자로 지정된 직원은 자기 아이디로 로그인해도 관리자 권한 (직원 화면도 함께 사용)
       const role = emp.is_admin ? 'admin' : 'employee';
-      return json({ token: await newSession(db, user, role), role, isEmployee: true, employee: empPublic(emp) });
+      const token = await newSession(db, user, role);
+      return withSessionCookie(json({ token, role, isEmployee: true, employee: empPublic(emp) }), sessionCookieHeader(token));
+    }
+    case 'logout': {
+      // 서버 세션 삭제 + 인쇄용 쿠키 만료. 토큰이 없거나 이미 만료됐어도 조용히 성공으로 응답한다.
+      const token = bearerToken(req) || cookieValue(req, SESSION_COOKIE);
+      if (token) await db.prepare('DELETE FROM sessions WHERE token_hash=?').bind(await sha256(token)).run();
+      return withSessionCookie(json({ ok: true }), clearSessionCookieHeader());
+    }
+    case 'sessionCookie': {
+      // 예전에 로그인해 쿠키가 없는 브라우저(localStorage 토큰만 있음)가 화면을 열 때 쿠키를 다시 심는다.
+      const token = bearerToken(req);
+      const s = await sessionByToken(db, token);
+      if (!s) return err('로그인이 만료됐습니다. 다시 로그인해 주세요.', 401);
+      return withSessionCookie(json({ ok: true, user: s.user, role: s.role }), sessionCookieHeader(token));
     }
     case 'me': {
       const s = await auth(req, db);
@@ -1617,33 +1673,45 @@ export default {
           'Content-Disposition': `attachment; filename="${fname}"`, 'Cache-Control': 'no-store' } });
       }
       // 연차촉진 고지서 인쇄용 화면 (A4 1장, /api/pdf/:id와 같은 방식으로 번호로 바로 열기)
+      // 세 경로 모두 로그인 필수: 관리자이거나 그 문서의 주인(로그인 아이디 일치)만 열 수 있다.
       if (url.pathname.startsWith('/api/notice/')) {
+        const s = await docSession(req, env.DB);
+        if (!s) return err('권한이 없습니다.', 401);
         const id = decodeURIComponent(url.pathname.slice('/api/notice/'.length));
         const stage = url.searchParams.get('stage') === '2' ? 2 : 1;
         const p = await env.DB.prepare('SELECT * FROM promotions WHERE id=?').bind(id).first();
         if (!p) return err('연차촉진 고지서를 찾을 수 없습니다.', 404);
+        if (!canViewDoc(s, p.user)) return err('본인 문서만 볼 수 있습니다.', 403);
         if (stage === 1 && !p.n1_saved_at) return err('아직 작성되지 않은 1차 촉구서입니다.', 404);
         if (stage === 2 && !p.n2_saved_at) return err('아직 작성되지 않은 2차 통보서입니다.', 404);
         return new Response(promoNoticeHtml(p, stage, await settings(env.DB), url.origin),
           { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
       }
       if (url.pathname.startsWith('/api/pdf/')) {
-        const id = url.pathname.slice('/api/pdf/'.length);
+        const s = await docSession(req, env.DB);
+        if (!s) return err('권한이 없습니다.', 401);
+        const id = decodeURIComponent(url.pathname.slice('/api/pdf/'.length));
         const r = await env.DB.prepare('SELECT * FROM requests WHERE id=?').bind(id).first();
         if (!r) return err('신청서를 찾을 수 없습니다.', 404);
+        if (!canViewDoc(s, r.user)) return err('본인 문서만 볼 수 있습니다.', 403);
         const emp = await env.DB.prepare('SELECT * FROM employees WHERE id=?').bind(r.emp_id).first();
         const bal = emp ? await balance(env.DB, emp, String(r.start).slice(0, 4)) : null;
         return new Response(formHtml(r, await settings(env.DB), bal),
-          { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+          { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
       }
       if (url.pathname.startsWith('/api/attachment/')) {
-        const id = url.pathname.slice('/api/attachment/'.length);
+        const s = await docSession(req, env.DB);
+        if (!s) return err('권한이 없습니다.', 401);
+        const id = decodeURIComponent(url.pathname.slice('/api/attachment/'.length));
         const r = await env.DB.prepare('SELECT * FROM requests WHERE id=?').bind(id).first();
-        if (!r || !r.attachment_key || !env.FILES) return err('첨부 파일이 없습니다.', 404);
+        if (!r) return err('첨부 파일이 없습니다.', 404);
+        if (!canViewDoc(s, r.user)) return err('본인 문서만 볼 수 있습니다.', 403);
+        if (!r.attachment_key || !env.FILES) return err('첨부 파일이 없습니다.', 404);
         const obj = await env.FILES.get(r.attachment_key);
         if (!obj) return err('첨부 파일이 없습니다.', 404);
         return new Response(obj.body, { headers: {
           'Content-Type': obj.httpMetadata?.contentType || 'application/octet-stream',
+          'Cache-Control': 'private, no-store',
           'Content-Disposition': 'attachment; filename*=UTF-8\'\'' + encodeURIComponent(r.attachment_name || 'file') } });
       }
       if (url.pathname.startsWith('/api/')) {

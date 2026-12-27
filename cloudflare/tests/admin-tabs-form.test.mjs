@@ -36,7 +36,7 @@ await api('importEmployees', { employees: [{ name: '김철수', company: '㈜우
 const et = (await api('login', { user: '김철수', pw: '1234' })).body.token;
 const sub = await api('submit', { kind: '연차', start: '2026-12-21', end: '2026-12-21', reason: '개인 사정', evidence: '' }, et);
 await api('decide', { id: sub.body.id, action: 'approve1' }, at);
-const pdf = await (await worker.fetch(new Request('http://test/api/pdf/' + sub.body.id), env)).text();
+const pdf = await (await worker.fetch(new Request('http://test/api/pdf/' + sub.body.id, { headers: { Authorization: 'Bearer ' + at } }), env)).text();
 
 // 원본 양식 항목 그대로
 for (const t of ['연 차 계', '>소속<', '>직위<', '>성명<', '>구분<', '>사유<', '>기간<', '>증빙서류<',

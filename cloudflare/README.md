@@ -45,6 +45,15 @@
 - `GET /api/version` → `{version, build, repo, github:{latest}}` (GitHub `mycute81/VacationManager` 최신 릴리즈 조회, 실패해도 로컬 버전만으로 정상 응답).
 - 헤더의 버전 배지 + [업데이트 확인]: 서버/화면 버전이 다르면 캐시 없이 새로고침, GitHub 릴리즈가 더 높으면 다운로드 링크 안내.
 
+### 인쇄·첨부 문서 보안 잠금
+- `/api/notice/:id`(연차촉진 고지서), `/api/pdf/:id`(신청서 양식), `/api/attachment/:id`(증빙 첨부)는 **로그인해야만** 열립니다.
+  - 미로그인·만료 세션 → `401 권한이 없습니다.`
+  - 로그인했지만 관리자가 아니고 그 문서의 주인도 아니면 → `403 본인 문서만 볼 수 있습니다.`
+  - 관리자(직원 관리자 포함) 또는 문서 주인(로그인 아이디 일치) → `200` 정상 응답
+- 브라우저 새 탭·`window.open` 인쇄는 `Authorization` 헤더를 실을 수 없으므로, 로그인 응답이 `HttpOnly; Secure; SameSite=Lax` 쿠키 `vm_token`(30일, 서버 세션 만료와 같은 기간)을 심고 이 세 경로의 GET에서만 쿠키를 인정합니다. 상태를 바꾸는 POST API는 쿠키를 보지 않습니다(CSRF 불가).
+- `POST /api/logout` → 서버 세션 삭제 + 쿠키 만료. `POST /api/sessionCookie`(Bearer) → 이 기능 이전에 로그인해 둔 브라우저에 쿠키를 다시 심습니다(화면 열 때 자동 호출).
+- API 클라이언트는 종전처럼 `Authorization: Bearer <token>`으로도 세 경로를 열 수 있습니다.
+
 ### D1 자동 마이그레이션 (하위 호환)
 - 서버 초기화(`ensureSchema`)에서 `employees`에 `region`, `building`, `hire_date`, `promo_exempt`, `resign_date`, `status` 컬럼을 `ALTER TABLE`(실패 시 무시)로 추가하고 `promotions` 테이블·인덱스를 `CREATE TABLE IF NOT EXISTS`로 만듭니다. 기존 데이터는 그대로 유지됩니다.
 
@@ -52,7 +61,7 @@
 
 - 신청서 PDF는 양식 화면에서 [인쇄/PDF로 저장]으로 만듭니다.
   서버에서 자동 PDF 파일로 쌓이지는 않습니다 (Cloudflare 무료 환경에서 한글 PDF 생성 제한).
-- 신청서 양식 링크는 추측 불가능한 긴 번호로 열립니다. 링크를 아는 사람은 볼 수 있으니 공유 주의.
+- 신청서 양식·고지서·증빙 링크는 로그인해야 열립니다(관리자 또는 본인만). 로그인 토큰·쿠키를 남에게 넘기지 않도록 주의.
 - Cloudflare 무료: Workers 하루 10만 요청, D1·R2 무료 구간 — 직원 150명 규모에 충분합니다.
 - `admin/admin`, 직원 초기 비밀번호 `1234`는 꼭 바꾸게 안내해야 합니다.
 
@@ -101,6 +110,7 @@ for t in tests/*.mjs; do node "$t" || exit 1; done
 
 - `tests/promotion-backup.test.mjs` — 연차촉진 API·고지서 인쇄·직원 서명·예외·퇴사자·백업/복원 라운드트립·/api/version
 - `tests/migration-compat.test.mjs` — 구버전 D1 스키마에서 자동 `ALTER TABLE` 마이그레이션
+- `tests/doc-security.test.mjs` — 인쇄·첨부 3경로 보안(미로그인 401·타인 403·본인/관리자 200·쿠키 인증·logout) + 연차계 제목 정중앙 정렬
 
 ## 파일
 

@@ -446,7 +446,7 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){retur
 function toast(m){var t=$('toast');t.textContent=m;t.style.display='block';setTimeout(function(){t.style.display='none'},4000)}
 function api(action,payload){
   payload=payload||{};
-  return fetch('/api/'+action,{method:'POST',headers:{'Content-Type':'application/json',
+  return fetch('/api/'+action,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',
     'Authorization':'Bearer '+(payload.token||token||'')},body:JSON.stringify(payload)})
     .then(function(r){return r.json().then(function(j){
       if(!r.ok)throw new Error(j.error||'서버 오류'); return j;})})
@@ -463,9 +463,19 @@ function login(){
     $('loginMsg').textContent=''; enter();
   }).catch(function(e){$('loginMsg').textContent=e.message});
 }
-function logout(){token='';role='';isEmployee=false;localStorage.removeItem('vmToken');localStorage.removeItem('vmRole');localStorage.removeItem('vmIsEmployee');location.reload()}
+function logout(){
+  var t=token;
+  function done(){token='';role='';isEmployee=false;localStorage.removeItem('vmToken');localStorage.removeItem('vmRole');localStorage.removeItem('vmIsEmployee');location.reload()}
+  if(!t){done();return}
+  // 서버 세션 삭제 + 인쇄용 HttpOnly 쿠키(vm_token) 만료. 실패해도 화면 로그아웃은 그대로 진행
+  fetch('/api/logout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','Authorization':'Bearer '+t},body:'{}',keepalive:true})
+    .then(done,done);
+}
 function enter(){
   $('loginCard').style.display='none'; $('logoutBtn').style.display='';
+  // 인쇄·첨부 링크(/api/notice, /api/pdf, /api/attachment)는 로그인 때 심은 HttpOnly 쿠키로 연다.
+  // 이 기능 이전에 로그인해 둔 브라우저(토큰만 있음)도 화면을 열 때 쿠키를 다시 심는다.
+  if(token) api('sessionCookie',{}).catch(function(){});
   // 관리자로 지정된 직원은 관리자 화면으로 들어가고, 직원 화면으로 바꿔 볼 수 있다
   viewMode = role==='admin' ? 'admin' : 'employee';
   applyView();

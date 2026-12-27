@@ -28,7 +28,7 @@ const sub = await api('submit', { kind: '연차', start: '2026-12-21', end: '202
 const dec = await api('decide', { id: sub.body.id, action: 'approve1' }, at);
 check('담당 승인 한 번으로 승인완료', dec.body.status === '승인완료', JSON.stringify(dec.body));
 
-const pdf = await (await worker.fetch(new Request('http://test/api/pdf/' + sub.body.id), env)).text();
+const pdf = await (await worker.fetch(new Request('http://test/api/pdf/' + sub.body.id, { headers: { Authorization: 'Bearer ' + at } }), env)).text();
 check('연차계에 담당 칸만', pdf.includes('>담당<') && !pdf.includes('팀장'));
 check('연차계 승인 표시', pdf.includes('>승인<'));
 
@@ -38,7 +38,7 @@ check('취소도 담당 승인 한 번으로 완료', cdec.body.status === '승�
 const data = await api('adminData', {}, at);
 check('원래 휴가 취소완료', data.body.requests.find(r => r.id === sub.body.id).status === '취소완료');
 check('설정에 팀장 칸 없음', !('approver2' in data.body.settings));
-const cpdf = await (await worker.fetch(new Request('http://test/api/pdf/' + cancel.body.id), env)).text();
+const cpdf = await (await worker.fetch(new Request('http://test/api/pdf/' + cancel.body.id, { headers: { Authorization: 'Bearer ' + at } }), env)).text();
 check('취소양식에 담당 칸만', cpdf.includes('휴가취소신청서') && cpdf.includes('>담당<') && !cpdf.includes('팀장'));
 
 console.log(`\n${pass}개 검사 전부 통과`);

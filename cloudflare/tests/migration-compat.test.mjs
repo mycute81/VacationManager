@@ -89,7 +89,7 @@ check('지역·입사일 빈 직원도 정상 상태', hong.region === '' && hon
 // 고지서 저장·인쇄도 바로 가능
 const sv = await api('promotionSave', { id: hong.id, stage: '1', date: Y + '-07-05' }, at);
 check('구버전 직원 1차 고지서 저장', sv.body.ok === true);
-const notice = await req('GET', '/api/notice/' + hong.id + '?stage=1');
+const notice = await req('GET', '/api/notice/' + hong.id + '?stage=1', undefined, at);
 check('구버전 직원 1차 고지서 인쇄 화면', notice.status === 200 && notice.text.includes('연차유급휴가 사용 촉구서') && notice.text.includes('12일'));
 
 // 백업·복원도 새 컬럼 포함해 정상
