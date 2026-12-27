@@ -3,6 +3,20 @@
 const enc = new TextEncoder();
 const hex = (buf) => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 const randHex = (n = 16) => hex(crypto.getRandomValues(new Uint8Array(n)).buffer);
+// 앱 버전(화면 하단/헤더 표시 및 업데이트 확인용). 기능이 바뀌면 index.html의 APP_VERSION과 함께 올린다.
+const APP_VERSION = '1.1.0';
+const APP_BUILD = 'cloudflare-2026-12-27';
+const RELEASE_REPO = 'mycute81/VacationManager';
+// 한국 시간(KST) 기준 오늘 날짜 YYYY-MM-DD
+const kstToday = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+const addDays = (ymd, n) => {
+  const d = new Date(String(ymd) + 'T00:00:00Z');
+  if (isNaN(d)) return '';
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+const isYmd = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+const parseArr = raw => { try { const a = JSON.parse(raw || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
 
 async function hashPw(salt, pw) {
   const key = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
@@ -56,7 +70,9 @@ function fullCompany(v) {
   return map[k] || raw;
 }
 const empPublic = e => ({ id: e.id, user: e.user, name: e.name, company: fullCompany(e.company), dept: e.dept,
-  pos: e.pos, total: e.total, usedBase: e.used_base, mustChange: !!e.must_change, isAdmin: !!e.is_admin });
+  pos: e.pos, total: e.total, usedBase: e.used_base, mustChange: !!e.must_change, isAdmin: !!e.is_admin,
+  region: e.region || '', building: e.building || '', hireDate: e.hire_date || '',
+  promoExempt: e.promo_exempt || '', resignDate: e.resign_date || '', status: e.status || 'active' });
 const reqPublic = r => ({ id: r.id, empId: r.emp_id, user: r.user, name: r.name, company: fullCompany(r.company),
   dept: r.dept, pos: r.pos, kind: r.kind, etc: r.etc, start: r.start, end: r.end, days: r.days,
   reason: r.reason, evidence: r.evidence, status: r.status, rejectReason: r.reject_reason,
@@ -91,6 +107,182 @@ function makeNameId(name, taken, forceSuffix) {
   let i = 1;
   while (taken.has(base + i)) i++;
   return base + i;
+}
+
+// ---------- 연차촉진 (미사용 연차 사용 촉구 · 사용일 지정 통보) ----------
+// 예외 구분: '' 자동, '연차수당지급' | '신규입사자' | '해당없음' → 촉진 대상 제외, '포함' → 자동 제외(신규입사자) 무시하고 대상 포함
+const PROMO_EXEMPT = ['연차수당지급', '신규입사자', '해당없음', '포함'];
+const isExemptVal = v => !!v && v !== '포함';
+// 입사 1년 미만(회계연도 기준: 해당 연도에 입사) → 자동으로 신규입사자 구분
+const isNewHireForYear = (hireDate, year) => isYmd(hireDate) && String(hireDate) >= String(year) + '-01-01';
+const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
+
+// 직원 명부·신청서에서 촉진 대상(잔여 연차 있는 직원)을 자동으로 모아 promotions 행을 만든다.
+// 이미 만든 고지서·직원 서명은 보존하고 바뀐 값만 갱신한다.
+async function syncPromotions(db, year) {
+  const Y = String(year);
+  const { results: emps } = await db.prepare('SELECT * FROM employees WHERE active=1').all();
+  const { results: existing } = await db.prepare('SELECT * FROM promotions WHERE year=?').bind(Y).all();
+  const { results: usedRows } = await db.prepare(
+    "SELECT emp_id, COALESCE(SUM(days),0) used FROM requests WHERE status='승인완료' AND kind<>'휴가취소' AND substr(start,1,4)=? GROUP BY emp_id")
+    .bind(Y).all();
+  const usedMap = {};
+  for (const u of usedRows) usedMap[String(u.emp_id)] = Number(u.used) || 0;
+  const byEmp = {};
+  for (const r of existing) byEmp[String(r.emp_id)] = r;
+  const now = new Date().toISOString();
+  const writes = [];
+  for (const emp of emps) {
+    const total = Number(emp.total) || 0;
+    const used = round2((Number(emp.used_base) || 0) + (usedMap[String(emp.id)] || 0));
+    const remain = round2(total - used);
+    const resigned = (emp.status || 'active') === 'resigned';
+    const row = byEmp[String(emp.id)];
+    const raw = emp.promo_exempt || '';
+    let exempt = raw, exemptAuto = 0;
+    if (!raw && !resigned && isNewHireForYear(emp.hire_date, Y)) { exempt = '신규입사자'; exemptAuto = 1; }
+    if (!row) {
+      // 잔여 연차가 있는 직원, 예외 지정 직원, 신규입사자(자동)만 대상 행을 만든다. 퇴사자는 새로 만들지 않는다.
+      if (resigned || (!(remain > 0) && !isExemptVal(exempt))) continue;
+      writes.push(db.prepare(`INSERT INTO promotions(id,year,emp_id,user,name,company,dept,pos,region,building,hire_date,total,used,remain,exempt,exempt_auto,emp_status,resign_date,created_at,updated_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .bind(crypto.randomUUID(), Y, String(emp.id), emp.user || '', emp.name || '', fullCompany(emp.company),
+          emp.dept || '', emp.pos || '', emp.region || '', emp.building || '', emp.hire_date || '',
+          total, used, remain, exempt, exemptAuto, emp.status || 'active', emp.resign_date || '', now, now));
+      continue;
+    }
+    const snap = {
+      user: emp.user || '', name: emp.name || '', company: fullCompany(emp.company), dept: emp.dept || '', pos: emp.pos || '',
+      region: emp.region || '', building: emp.building || '', hire_date: emp.hire_date || '',
+      total, used, remain, exempt, exempt_auto: exemptAuto,
+      emp_status: emp.status || 'active', resign_date: emp.resign_date || '',
+    };
+    if (resigned) { snap.total = Number(row.total) || 0; snap.used = Number(row.used) || 0; snap.remain = Number(row.remain) || 0; }
+    let changed = false;
+    for (const k of Object.keys(snap)) if (String(row[k] ?? '') !== String(snap[k] ?? '')) { changed = true; break; }
+    if (changed) writes.push(db.prepare(`UPDATE promotions SET user=?,name=?,company=?,dept=?,pos=?,region=?,building=?,hire_date=?,total=?,used=?,remain=?,exempt=?,exempt_auto=?,emp_status=?,resign_date=?,updated_at=? WHERE id=?`)
+      .bind(snap.user, snap.name, snap.company, snap.dept, snap.pos, snap.region, snap.building, snap.hire_date, snap.total, snap.used, snap.remain, snap.exempt, snap.exempt_auto, snap.emp_status, snap.resign_date, now, row.id));
+  }
+  if (writes.length) {
+    if (typeof db.batch === 'function') await db.batch(writes);
+    else for (const w of writes) await w.run();
+  }
+}
+
+function promoPublic(r, today) {
+  const planDates = parseArr(r.plan_dates).map(d => ({ date: String(d.date || d.start || ''), days: Number(d.days) || 1 })).filter(d => d.date);
+  const n2Dates = parseArr(r.n2_dates).map(d => ({ date: String(d.date || ''), days: Number(d.days) || 1 })).filter(d => d.date);
+  const planDays = round2(planDates.reduce((s, d) => s + d.days, 0));
+  const n2Days = round2(n2Dates.reduce((s, d) => s + d.days, 0));
+  const remain = Number(r.remain) || 0;
+  const exempt = r.exempt || '';
+  const exempted = isExemptVal(exempt);
+  const resigned = (r.emp_status || 'active') === 'resigned';
+  const n1Saved = !!r.n1_saved_at, planDone = !!r.plan_submitted_at, n2Saved = !!r.n2_saved_at, ackDone = !!r.ack_submitted_at;
+  const n1Status = exempted || resigned ? '-' : !n1Saved ? '미통보' : planDone ? '확인완료' : (r.n1_deadline && today > r.n1_deadline ? '기한경과' : '통보완료');
+  // 2차 대상: 1차 미응답이거나, 제출한 예정일로도 잔여 연차가 남는 직원 (2차 수신 확인까지 끝나면 대상 아님)
+  const secondTarget = !resigned && !exempted && remain > 0 && planDays < remain && !ackDone;
+  const secondReason = secondTarget ? (n2Saved ? '2차 통보·확인 대기' : (!planDone ? '1차 미응답' : `예정일 ${planDays}일 / 잔여 ${remain}일`)) : '';
+  const n2Status = exempted || resigned ? '-' : ackDone ? '확인완료' : n2Saved ? '통보완료' : (secondTarget ? '2차 대상' : '해당없음');
+  let listStatus;
+  if (resigned) listStatus = '퇴사';
+  else if (exempted) listStatus = '예외(' + exempt + ')';
+  else if (n2Saved) listStatus = ackDone ? '2차 확인완료' : '2차 통보·확인대기';
+  else if (n1Saved) listStatus = planDone ? '1차 확인완료' : '1차 통보·확인대기';
+  else listStatus = '미통보';
+  return {
+    id: r.id, year: r.year, empId: r.emp_id, user: r.user, name: r.name, company: r.company, dept: r.dept, pos: r.pos,
+    region: r.region || '', building: r.building || '', hireDate: r.hire_date || '',
+    total: Number(r.total) || 0, used: Number(r.used) || 0, remain,
+    exempt, exemptAuto: !!Number(r.exempt_auto), exemptNote: r.exempt_note || '',
+    resigned, empStatus: r.emp_status || 'active', resignDate: r.resign_date || '',
+    n1Date: r.n1_date || '', n1Deadline: r.n1_deadline || '', n1Note: r.n1_note || '', n1SavedAt: r.n1_saved_at || '',
+    planDates, planDays, planNote: r.plan_note || '', planName: r.plan_name || '', planSign: r.plan_sign || '',
+    planSignImg: r.plan_sign_img || '', planSubmittedAt: r.plan_submitted_at || '',
+    n2Date: r.n2_date || '', n2Dates, n2Days, n2Note: r.n2_note || '', n2SavedAt: r.n2_saved_at || '',
+    ackName: r.ack_name || '', ackSign: r.ack_sign || '', ackSignImg: r.ack_sign_img || '', ackSubmittedAt: r.ack_submitted_at || '',
+    n1Status, n2Status, secondTarget, secondReason, listStatus,
+    notice1Url: r.n1_saved_at ? '/api/notice/' + r.id + '?stage=1' : '',
+    notice2Url: r.n2_saved_at ? '/api/notice/' + r.id + '?stage=2' : '',
+  };
+}
+
+// 법정 기한 안내 배지 (회계연도 1.1~12.31 기준)
+// 근로기준법 제61조①1호: 사용기간이 끝나기 6개월 전을 기준으로 10일 이내 서면 촉구(7.1~7.10)
+// 근로기준법 제61조①2호: 사용기간이 끝나기 2개월 전까지 사용시기 지정 통보(10.31까지)
+function promoDeadlines(year, today) {
+  const y = Number(year);
+  const expiry = `${y}-12-31`, firstFrom = `${y}-07-01`, firstTo = `${y}-07-10`, secondBy = `${y}-10-31`;
+  const ms = Date.parse(expiry + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z');
+  const dLeft = Math.round(ms / 86400000);
+  let phase, phaseText;
+  if (today > expiry) { phase = 'expired'; phaseText = `${y}년 연차 사용기간이 종료되었습니다`; }
+  else if (today < firstFrom) { phase = 'before1'; phaseText = `1차 촉구 기간 전 (${y}. 7. 1~7. 10 예정)`; }
+  else if (today <= firstTo) { phase = 'first'; phaseText = '1차 사용시기 지정 요청 기간 (7. 1~7. 10)'; }
+  else if (today <= secondBy) { phase = 'between'; phaseText = `1차 회신·2차 지정 통보 기간 (2차 통보 마감 ${secondBy}까지)`; }
+  else { phase = 'late'; phaseText = '2차 사용지정 통보 기한 경과 — 연차 소멸 임박'; }
+  return { year: y, today, expiry, firstFrom, firstTo, secondBy, dLeft, phase, phaseText };
+}
+
+async function promoDataFor(db, year, todayArg) {
+  const today = todayArg || kstToday();
+  const Y = String(year || today.slice(0, 4));
+  await syncPromotions(db, Y);
+  const { results: rows } = await db.prepare('SELECT * FROM promotions WHERE year=?').bind(Y).all();
+  const list = rows.map(r => promoPublic(r, today));
+  const by = (a, b) => String(a || '').localeCompare(String(b || ''), 'ko', { numeric: true });
+  list.sort((a, b) => by(a.region, b.region) || by(a.building, b.building) || by(a.name, b.name));
+  const summary = {
+    rows: list.length,
+    target: list.filter(p => !p.resigned && !isExemptVal(p.exempt) && p.remain > 0).length,
+    exempt: list.filter(p => !p.resigned && isExemptVal(p.exempt)).length,
+    resigned: list.filter(p => p.resigned).length,
+    n1Saved: list.filter(p => !p.resigned && !isExemptVal(p.exempt) && p.n1SavedAt).length,
+    n1Done: list.filter(p => p.planSubmittedAt).length,
+    secondTarget: list.filter(p => p.secondTarget && !p.n2SavedAt).length,
+    n2Saved: list.filter(p => !p.resigned && !isExemptVal(p.exempt) && p.n2SavedAt).length,
+    n2Done: list.filter(p => p.ackSubmittedAt).length,
+  };
+  const regions = [...new Set(list.map(p => p.region).filter(Boolean))].sort(by);
+  const buildings = [...new Set(list.map(p => p.building).filter(Boolean))].sort(by);
+  const cy = Number(today.slice(0, 4));
+  const years = [String(cy + 1), String(cy), String(cy - 1), String(cy - 2), Y];
+  const uniqYears = [...new Set(years)].sort().reverse();
+  return { ok: true, year: Y, today, deadlines: promoDeadlines(Y, today), promotions: list, summary, regions, buildings, years: uniqYears };
+}
+
+// 직원이 제출한 사용 예정일 검증: [{date:'YYYY-MM-DD', days:0.5|1}]
+function normalizePlanDates(raw, year, minDate) {
+  const arr = Array.isArray(raw) ? raw : [];
+  if (!arr.length) return { error: '사용 예정일을 하나 이상 추가해 주세요.' };
+  if (arr.length > 30) return { error: '사용 예정일은 한 번에 30개까지 넣을 수 있습니다.' };
+  const out = [], seen = new Set();
+  for (const it of arr) {
+    const date = String(it && (it.date || it.start) || '').trim();
+    if (!isYmd(date) || isNaN(Date.parse(date + 'T00:00:00Z'))) return { error: '날짜 형식이 올바르지 않습니다.' };
+    if (date.slice(0, 4) !== String(year)) return { error: `${year}년 안의 날짜만 지정할 수 있습니다.` };
+    if (minDate && date < minDate) return { error: `통보일(${minDate}) 이후 날짜만 지정할 수 있습니다.` };
+    if (seen.has(date)) return { error: `같은 날짜가 두 번 들어 있습니다: ${date}` };
+    seen.add(date);
+    const days = it.days === undefined || it.days === '' ? 1 : Number(it.days);
+    if (![0.5, 1, 2, 3, 4, 5].includes(days)) return { error: '사용 일수는 반차(0.5) 또는 1일 이상으로 넣어 주세요.' };
+    out.push({ date, days });
+  }
+  out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  return { dates: out };
+}
+const SIGN_IMG_RE = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/;
+function normalizeSign(p, defaultName, label) {
+  const type = p.signType === '확인' ? '확인' : '서명';
+  const typed = String(p.signName || '').trim().slice(0, 40);
+  if (type === '확인') {
+    if (!typed) return { error: '확인하신 분의 이름을 입력해 주세요.' };
+    return { sign: { type: '확인', name: typed, img: '' } };
+  }
+  const img = String(p.signImg || '');
+  if (!img) return { error: '서명을 서명란에 그려 주세요. (또는 확인 체크+이름을 선택)' };
+  if (img.length > 400000 || !SIGN_IMG_RE.test(img)) return { error: '서명 이미지 형식이 올바르지 않습니다.' };
+  return { sign: { type: '서명', name: typed || defaultName || '', img } };
 }
 
 // ---------- Firebase 푸쉬 (FCM HTTP v1) ----------
@@ -246,7 +438,7 @@ function formHtml(r, set, bal) {
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
 <style>
 *{box-sizing:border-box}
-body{font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:#111;margin:0;background:#eef2f5}
+body{font-family:"Gulim","굴림","Noto Sans KR","NanumGothic","Malgun Gothic","Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;color:#111;margin:0;background:#eef2f5}
 .toolbar{max-width:210mm;margin:14px auto 0;padding:0 14px}
 .toolbar button{padding:12px 22px;font-size:16px;font-weight:700;cursor:pointer;border-radius:10px;border:1px solid #0369a1;background:#0369a1;color:#fff;min-height:48px}
 .sheet{background:#fff;width:210mm;max-width:calc(100% - 20px);min-height:297mm;margin:14px auto 24px;
@@ -318,6 +510,293 @@ td{text-align:center;word-break:break-all}
 </div>
 </div></body></html>`;
 }
+// ---------- 연차촉진 고지서 양식 (인쇄/PDF 저장용, A4 1장) ----------
+const NOTICE_CSS = `
+*{box-sizing:border-box}
+html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{font-family:"Gulim","굴림","Noto Sans KR","NanumGothic","Malgun Gothic","Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;color:#111;margin:0;background:#eef2f5}
+.toolbar{max-width:210mm;margin:14px auto 0;padding:0 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.toolbar button{padding:12px 22px;font-size:16px;font-weight:700;cursor:pointer;border-radius:10px;border:1px solid #0369a1;background:#0369a1;color:#fff;min-height:48px}
+.toolbar .hint{font-size:12.5px;color:#475569}
+.sheet{background:#fff;width:210mm;max-width:calc(100% - 20px);min-height:297mm;margin:14px auto 24px;
+  padding:13mm 16mm 11mm;display:flex;flex-direction:column;box-shadow:0 2px 14px rgba(0,0,0,.14);font-size:13.5px;line-height:1.58;color:#111}
+.docno{display:flex;justify-content:space-between;gap:10px;font-size:10.5px;color:#333;margin-bottom:2.5mm;flex-wrap:wrap}
+h1{font-size:25px;letter-spacing:1px;text-align:center;margin:0 0 1mm;font-weight:800}
+.law{text-align:center;font-size:12px;margin:0 0 2.8mm;color:#222}
+.muted{color:#555;font-weight:400}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th,td{border:1px solid #222;padding:1.6mm 2.2mm;font-size:12.5px;line-height:1.42;font-weight:400;word-break:keep-all;overflow-wrap:anywhere}
+th{background:#eef1f7;font-weight:700;text-align:center}
+td.c{text-align:center}
+h2{font-size:14.5px;margin:2.8mm 0 1.2mm;font-weight:800}
+p{margin:0 0 1.6mm;text-align:justify;word-break:keep-all}
+.who th{width:20mm;letter-spacing:4px;text-indent:4px}
+.stat th{text-align:center}
+.stat td{text-align:center;height:8mm;font-size:13.5px}
+.stat.two th{width:42mm;height:7.6mm}.stat.two td{width:auto;height:7.6mm;font-size:13px}
+.designated td.pick{text-align:left;padding-left:3.5mm}
+.plan td,.plan th{height:6.4mm}
+.plan tr.sum th,.plan tr.sum td{background:#f5f7fb}
+.note{border:1px solid #555;background:#fafafa;padding:1.8mm 2.6mm;margin:1.8mm 0;white-space:pre-wrap;font-size:12.5px;word-break:break-word}
+.spacer{flex:1;min-height:2mm}
+.foot{text-align:center;margin:2.6mm 0 2.2mm}
+.foot .date{font-size:13.5px;margin-bottom:1.6mm}
+.foot .company{font-size:16.5px;font-weight:800;letter-spacing:1px}
+.ack{border-top:1px dashed #888;padding-top:2mm;font-size:12px}
+.ack-t{font-weight:700;margin-bottom:1.6mm}
+.ack-row{display:flex;align-items:center;gap:2.2mm;flex-wrap:wrap}
+.signbox{display:inline-flex;align-items:center;justify-content:center;border:1px solid #222;border-radius:2px;min-width:46mm;height:12mm;padding:1mm 2mm;background:#fff}
+.signbox img{max-height:10.5mm;max-width:44mm}
+@page{size:A4;margin:0}
+@media print{
+  body{background:#fff}
+  .toolbar{display:none}
+  /* 한 장에 들어가면 1장으로(아래 여백은 flex spacer로 채움), 내용이 많으면 잘리지 않고 다음 장으로 넘어가게 min-height만 준다 */
+  .sheet{width:210mm;min-height:295mm;max-width:none;margin:0;box-shadow:none;padding:11mm 16mm 9mm;page-break-after:avoid}
+}
+@media(max-width:700px){
+  .sheet{min-height:0;padding:16px 12px 20px;font-size:12.5px}
+  h1{font-size:19px;line-height:1.3}h2{font-size:14px}
+  th,td{padding:5px 4px;font-size:12px}
+  .docno{font-size:10px}
+  .signbox{min-width:36mm}
+}
+`;
+function promoNoticeHtml(p, stage, set) {
+  const year = String(p.year || kstToday().slice(0, 4));
+  const total = Number(p.total) || 0, used = Number(p.used) || 0, remain = Number(p.remain) || 0;
+  const fnum = n => String(round2(n)).replace(/\.0+$/, '');
+  const fmtKr = v => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[1]}년 ${Number(m[2])}월 ${Number(m[3])}일` : ''; };
+  const fmtDot = v => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[1]}. ${Number(m[2])}. ${Number(m[3])}.` : ''; };
+  const shortId = String(p.id || '').slice(0, 8).toUpperCase();
+  const company = p.company || set.company || '회사';
+  const period = `${year}. 1. 1. ~ ${year}. 12. 31.`;
+  const signBoxHtml = (img, name, type, at) => {
+    if (img) return `<img src="${escHtml(img)}" alt="서명">`;
+    if (at) return escHtml(type === '확인' ? '확인 (체크)' : (name || '서명'));
+    return '&nbsp;';
+  };
+  const ackBlock = (label, name, sign, img, at) => `<div class="ack">
+  <div class="ack-t">${label}</div>
+  <div class="ack-row"><span>성명: <b>${escHtml(name || p.name || '')}</b></span><span>서명(확인):</span>
+  <span class="signbox">${signBoxHtml(img, name, sign, at)}</span>
+  <span>일자: ${at ? escHtml(fmtKr(String(at).slice(0, 10))) : '&nbsp;&nbsp;&nbsp;&nbsp;.&nbsp;&nbsp;&nbsp;&nbsp;.&nbsp;&nbsp;&nbsp;&nbsp;.'}</span></div>
+</div>`;
+  const head = t => `<!doctype html><html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>${t}</title>
+<style>${NOTICE_CSS}</style></head><body>
+<div class="toolbar"><button onclick="window.print()">인쇄 / PDF로 저장</button><span class="hint">인쇄 창에서 대상을 'PDF로 저장'으로 고르면 파일로 받을 수 있습니다. (A4 1장)</span></div>
+<div class="sheet">`;
+  const whoAddr = `${escHtml(company)}${p.building ? ' / ' + escHtml(p.building) : ''}${p.region ? ' (' + escHtml(p.region) + ')' : ''}`;
+  if (Number(stage) === 1) {
+    const deadline = p.n1_deadline || addDays(p.n1_date || kstToday(), 10);
+    const plan = parseArr(p.plan_dates).map(d => ({ date: String(d.date || ''), days: Number(d.days) || 1 })).filter(d => d.date);
+    const planDays = round2(plan.reduce((s, d) => s + d.days, 0));
+    const planTable = plan.length
+      ? `<table class="plan"><tr><th style="width:44mm">날짜</th><th style="width:30mm">구분</th><th>일수</th></tr>${plan.map(d => `<tr><td class="c">${escHtml(fmtKr(d.date))}</td><td class="c">${d.days === 0.5 ? '반차' : '연차'}</td><td class="c">${fnum(d.days)}일</td></tr>`).join('')}<tr class="sum"><th>합계</th><th colspan="2">${fnum(planDays)}일</th></tr></table>`
+      : `<table class="plan"><tr><th style="width:44mm">날짜</th><th style="width:30mm">구분</th><th>일수</th></tr>${'<tr><td>&nbsp;</td><td></td><td></td></tr>'.repeat(3)}</table>`;
+    return `${head('연차유급휴가 사용 촉구서')}
+<div class="docno"><span>문서번호: 연차촉진-${escHtml(year)}-1-${escHtml(shortId)}</span><span>발송: ${escHtml(company)} → 수신: ${escHtml(p.name || '')}</span></div>
+<h1>연차유급휴가 사용 촉구서</h1>
+<p class="law">(근로기준법 제61조 제1항 제1호 관련)</p>
+<table class="who"><tr><th>소속</th><td colspan="3">${whoAddr}</td></tr>
+<tr><th>직위</th><td>${escHtml(p.pos || '')}</td><th>성명</th><td><b>${escHtml(p.name || '')}</b></td></tr></table>
+<h2>1. 연차유급휴가 통지 내역</h2>
+<table class="info"><tr><th style="width:44mm">연차휴가 발생대상기간</th><td>${period} <span class="muted">(입사일 ${p.hire_date ? escHtml(fmtDot(p.hire_date)) : '-'})</span></td></tr>
+<tr><th>연차휴가 사용대상기간</th><td>${period}</td></tr></table>
+<table class="stat"><tr><th>최종발생연차 (A)</th><th>사용연차 (B)</th><th>미사용연차 (A-B)</th></tr>
+<tr><td>${fnum(total)}일</td><td>${fnum(used)}일</td><td><b>${fnum(remain)}일</b></td></tr></table>
+<h2>2. 안내 사항</h2>
+<p>「근로기준법」 제61조 제1항 제1호에 따라 귀하께서 사용하지 아니한 연차유급휴가 일수를 아래와 같이 알려드리오니, <b>${escHtml(fmtKr(deadline))}까지</b>(이 촉구서를 받은 날부터 10일 이내) 미사용 연차유급휴가의 사용시기를 정하여 회사에 서면으로 통보하여 주시기 바랍니다.</p>
+<table class="stat two"><tr><th>미사용 연차유급휴가</th><td><b>${fnum(remain)}일</b></td><th>사용시기 통보(회신) 기한</th><td><b>${escHtml(fmtKr(deadline))}</b></td></tr></table>
+<p>위 기한 내에 사용시기를 통보하지 아니하거나 통보한 사용시기에 연차유급휴가를 사용하지 아니한 경우, 「근로기준법」 제61조 제1항 제2호에 따라 회사가 미사용 연차유급휴가의 사용시기를 지정하여 통보할 수 있으며, 그 지정된 사용시기에도 연차유급휴가를 사용하지 아니하여 연차유급휴가가 소멸된 경우에는 미사용 연차유급휴가에 대한 연차수당이 지급되지 아니할 수 있음을 알려드립니다.</p>
+${p.n1_note ? `<div class="note"><b>추가 안내</b><br>${escHtml(p.n1_note)}</div>` : ''}
+<h2>3. 미사용 연차휴가 사용 예정일 (근로자 기재란)</h2>
+${planTable}
+<p class="muted" style="font-size:11.5px;margin-top:1.5mm">※ 직원이 로그인 화면에서 사용 예정일을 제출하고 서명하면 위 표와 아래 수신 확인란에 자동으로 기록됩니다.</p>
+<div class="spacer"></div>
+<div class="foot"><div class="date">${escHtml(fmtKr(p.n1_date || kstToday()))}</div><div class="company">${escHtml(company)} 대표이사 (직인)</div></div>
+${ackBlock('수신 확인 — 본인은 위 연차유급휴가 사용 촉구서의 내용을 확인하였습니다.', p.plan_name || p.name, p.plan_sign, p.plan_sign_img, p.plan_submitted_at)}
+</div></body></html>`;
+  }
+  // 2차: 미사용 연차유급휴가 사용시기 지정 통보서 (회사 기존 양식 문구 반영)
+  const n2 = parseArr(p.n2_dates).map(d => ({ date: String(d.date || ''), days: Number(d.days) || 1 })).filter(d => d.date).sort((a, b) => a.date < b.date ? -1 : 1);
+  const groups = [];
+  for (const d of n2) {
+    const key = d.date.slice(0, 7);
+    let g = groups.find(x => x.key === key);
+    if (!g) { g = { key, days: [] }; groups.push(g); }
+    g.days.push(d);
+  }
+  const n2Days = round2(n2.reduce((s, d) => s + d.days, 0));
+  const dateRows = groups.length
+    ? groups.map(g => `<tr><td class="c">${g.key.slice(0, 4)}년 ${Number(g.key.slice(5, 7))}월</td><td class="pick">${g.days.map(d => Number(d.date.slice(8, 10)) + '일' + (d.days === 0.5 ? '(반차)' : '')).join(', ')}</td><td class="c">${fnum(round2(g.days.reduce((s, x) => s + x.days, 0)))}일</td></tr>`).join('')
+      + `<tr class="sum"><th colspan="2">합계</th><td class="c"><b>${fnum(n2Days)}일</b></td></tr>`
+    : `<tr><td class="c">-</td><td class="pick">지정일 없음</td><td class="c">0일</td></tr>`;
+  const n1Text = p.n1_date ? fmtKr(p.n1_date) : '1차 촉구 시';
+  return `${head('미사용 연차유급휴가 사용시기 지정 통보서')}
+<div class="docno"><span>문서번호: 연차촉진-${escHtml(year)}-2-${escHtml(shortId)}</span><span>발송: ${escHtml(company)} → 수신: ${escHtml(p.name || '')}</span></div>
+<h1>미사용 연차유급휴가 사용시기 지정 통보서</h1>
+<p class="law">(근로기준법 제61조 제1항 제2호 관련)</p>
+<table class="who"><tr><th>소속</th><td>${whoAddr}</td><th style="width:16mm">직위</th><td style="width:24mm">${escHtml(p.pos || '')}</td><th style="width:16mm">성명</th><td style="width:24mm"><b>${escHtml(p.name || '')}</b></td></tr></table>
+<h2>1. 연차유급휴가 통지 내역</h2>
+<p>○ 연차휴가 발생대상기간: ${period} <span class="muted">(입사일 ${p.hire_date ? escHtml(fmtDot(p.hire_date)) : '-'})</span></p>
+<p>○ 발생연차 사용대상기간: ${period}</p>
+<table class="stat"><tr><th rowspan="2" style="width:20mm">연차<br>현황</th><th>최종발생연차 (A)</th><th>사용연차 (B)</th><th>미사용연차 (A-B)</th></tr>
+<tr><td>${fnum(total)}일</td><td>${fnum(used)}일</td><td><b>${fnum(remain)}일</b></td></tr></table>
+<p style="margin-top:2.5mm">「근로기준법」 제60조 및 제61조에 의거 ${escHtml(n1Text)} '미사용 연차휴가 사용현황 통지 및 사용시기 지정 요청'과 '미사용 연차휴가 사용계획서'를 배포하고 접수 완료하였으나, 귀하가 사용계획서를 제출하지 않았거나 부득이 미사용한 연차휴가에 대해 아래와 같이 사용시기를 지정하여 통지하오니, 지정된 날짜에 연차휴가를 반드시 사용하시기 바랍니다.</p>
+<p>만약 지정된 날짜에 연차휴가를 사용하지 않은 경우에는 연차휴가가 소멸되더라도 미사용 연차휴가에 대한 수당은 지급되지 않음을 알려드립니다.</p>
+<h2>2. 미사용 연차 사용시기 지정 통보</h2>
+<table class="designated"><tr><th style="width:30mm">연월</th><th>미사용 연차휴가 사용시기 지정일</th><th style="width:24mm">사용일수</th></tr>
+${dateRows}</table>
+${p.n2_note ? `<div class="note"><b>추가 안내</b><br>${escHtml(p.n2_note)}</div>` : ''}
+<div class="spacer"></div>
+<div class="foot"><div class="date">${escHtml(fmtKr(p.n2_date || kstToday()))}</div><div class="company">${escHtml(company)} 대표이사 (직인)</div></div>
+${ackBlock('수신 확인 — 본인은 위 미사용 연차유급휴가 사용시기 지정 통보를 확인하였습니다.', p.ack_name || p.name, p.ack_sign, p.ack_sign_img, p.ack_submitted_at)}
+</div></body></html>`;
+}
+
+// ---------- 관리자 전체 백업 / 복원 ----------
+const BACKUP_FORMAT = 'vacation-manager-backup';
+const BACKUP_VERSION = 2;
+// 비밀 인증정보·임시 값: 백업에 넣지 않고 복원해도 현재 값을 유지한다.
+const BACKUP_EXCLUDED_SETTINGS = ['adminSalt', 'adminPwHash', 'vapidPriv', 'vapidPub', 'lastBackupAt', 'lastRestoreAt'];
+const BACKUP_EXCLUDED_TABLES = ['devices', 'sessions'];
+const BACKUP_COLUMNS = {
+  employees: ['id', 'user', 'name', 'company', 'dept', 'pos', 'total', 'used_base', 'pw_hash', 'salt', 'must_change', 'active', 'is_admin', 'region', 'building', 'hire_date', 'promo_exempt', 'resign_date', 'status'],
+  requests: ['id', 'emp_id', 'user', 'name', 'company', 'dept', 'pos', 'kind', 'etc', 'start', 'end', 'days', 'reason', 'evidence', 'status', 'reject_reason', 'created_at', 'decided_at', 'attachment_key', 'attachment_name', 'cancel_of'],
+  promotions: ['id', 'year', 'emp_id', 'user', 'name', 'company', 'dept', 'pos', 'region', 'building', 'hire_date', 'total', 'used', 'remain', 'exempt', 'exempt_auto', 'exempt_note', 'emp_status', 'resign_date', 'n1_date', 'n1_deadline', 'n1_note', 'n1_saved_at', 'plan_dates', 'plan_note', 'plan_name', 'plan_sign', 'plan_sign_img', 'plan_submitted_at', 'n2_date', 'n2_dates', 'n2_note', 'n2_saved_at', 'ack_name', 'ack_sign', 'ack_sign_img', 'ack_submitted_at', 'created_at', 'updated_at'],
+};
+const BACKUP_NUM_COLS = { employees: ['total', 'used_base', 'must_change', 'active', 'is_admin'], requests: ['days'], promotions: ['total', 'used', 'remain', 'exempt_auto'] };
+async function buildBackup(db) {
+  const employees = (await db.prepare('SELECT * FROM employees ORDER BY user').all()).results;
+  const requests = (await db.prepare('SELECT * FROM requests ORDER BY created_at').all()).results;
+  const promotions = (await db.prepare('SELECT * FROM promotions ORDER BY year, emp_id').all()).results;
+  const settingRows = (await db.prepare('SELECT key,value FROM settings').all()).results;
+  const settings = {};
+  for (const s of settingRows) if (!BACKUP_EXCLUDED_SETTINGS.includes(s.key)) settings[s.key] = s.value;
+  return {
+    format: BACKUP_FORMAT, schemaVersion: BACKUP_VERSION, app: 'VacationManager (Cloudflare)',
+    exportedAt: new Date().toISOString(),
+    counts: { employees: employees.length, requests: requests.length, promotions: promotions.length, settings: Object.keys(settings).length },
+    excluded: { tables: BACKUP_EXCLUDED_TABLES, settings: BACKUP_EXCLUDED_SETTINGS },
+    note: '직원 비밀번호(해시)는 복원 후 기존 비밀번호로 로그인할 수 있도록 포함됩니다. 관리자 비밀번호·기기 푸쉬 구독·로그인 세션은 포함되지 않으며, 복원해도 현재 값이 유지됩니다.',
+    data: { employees, requests, promotions, settings },
+  };
+}
+function validateBackup(b) {
+  const fail = error => ({ error });
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return fail('백업 파일 내용이 비어 있거나 형식이 올바르지 않습니다.');
+  if (b.format !== BACKUP_FORMAT) return fail('VacationManager 클라우드 백업 파일(.json)이 아닙니다.');
+  const ver = Number(b.schemaVersion);
+  if (!(ver >= 1)) return fail('백업 파일 버전(schemaVersion)이 없습니다.');
+  if (ver > BACKUP_VERSION) return fail(`이 백업은 더 최신 형식(v${ver})입니다. 앱을 업데이트한 뒤 복원해 주세요.`);
+  const d = b.data;
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return fail('백업 데이터(data)가 손상되었습니다.');
+  const { employees, requests, promotions } = d;
+  if (!Array.isArray(employees) || !Array.isArray(requests) || !Array.isArray(promotions))
+    return fail('직원·신청서·연차촉진 데이터가 모두 들어 있지 않습니다.');
+  if (!d.settings || typeof d.settings !== 'object' || Array.isArray(d.settings)) return fail('설정(settings) 데이터 형식이 올바르지 않습니다.');
+  if (employees.length > 5000 || requests.length > 100000 || promotions.length > 20000) return fail('백업 데이터가 너무 커서 복원할 수 없습니다.');
+  const eIds = new Set(), eUsers = new Set();
+  for (const e of employees) {
+    if (!e || typeof e !== 'object' || !String(e.id || '').trim() || !String(e.user || '').trim() || !String(e.name || '').trim())
+      return fail('직원 정보에 필수 항목(아이디·성명)이 빠져 있습니다.');
+    if (String(e.user).trim() === 'admin') return fail("직원 아이디로 'admin'은 쓸 수 없습니다.");
+    if (!String(e.pw_hash || '') || !String(e.salt || '')) return fail(`직원 ${e.name}님의 로그인 정보(비밀번호 해시)가 없어 복원할 수 없습니다.`);
+    if (eIds.has(String(e.id))) return fail('직원 번호(id)가 중복됩니다.');
+    if (eUsers.has(String(e.user))) return fail(`직원 아이디가 중복됩니다: ${e.user}`);
+    if (e.status && !['active', 'resigned'].includes(e.status)) return fail('직원 재직 상태 값이 올바르지 않습니다: ' + e.status);
+    if (e.promo_exempt && !PROMO_EXEMPT.includes(e.promo_exempt)) return fail('직원 예외 구분 값이 올바르지 않습니다: ' + e.promo_exempt);
+    if (e.hire_date && !isYmd(e.hire_date)) return fail('입사일 형식이 올바르지 않습니다: ' + e.hire_date);
+    if (e.resign_date && !isYmd(e.resign_date)) return fail('퇴사일 형식이 올바르지 않습니다: ' + e.resign_date);
+    eIds.add(String(e.id)); eUsers.add(String(e.user));
+  }
+  const rIds = new Set();
+  for (const r of requests) {
+    if (!r || typeof r !== 'object' || !String(r.id || '').trim()) return fail('신청서에 번호(id)가 없습니다.');
+    if (rIds.has(String(r.id))) return fail('신청서 번호(id)가 중복됩니다.');
+    rIds.add(String(r.id));
+  }
+  const pIds = new Set(), pKeys = new Set(), warnings = [];
+  for (const p of promotions) {
+    if (!p || typeof p !== 'object' || !String(p.id || '').trim() || !String(p.year || '').trim() || !String(p.emp_id || '').trim())
+      return fail('연차촉진 데이터에 필수 항목(번호·연도·직원)이 빠져 있습니다.');
+    if (pIds.has(String(p.id))) return fail('연차촉진 번호(id)가 중복됩니다.');
+    const key = String(p.year) + '|' + String(p.emp_id);
+    if (pKeys.has(key)) return fail('같은 직원의 같은 연도 연차촉진 데이터가 중복됩니다.');
+    pIds.add(String(p.id)); pKeys.add(key);
+    if (p.exempt && !PROMO_EXEMPT.includes(p.exempt)) return fail('연차촉진 예외 구분 값이 올바르지 않습니다: ' + p.exempt);
+    for (const col of ['plan_dates', 'n2_dates']) {
+      if (!p[col]) continue;
+      try { if (!Array.isArray(JSON.parse(p[col]))) return fail('연차촉진 날짜 데이터 형식이 올바르지 않습니다.'); }
+      catch (e) { return fail('연차촉진 날짜 데이터가 손상되었습니다.'); }
+    }
+    for (const col of ['plan_sign_img', 'ack_sign_img']) {
+      if (p[col] && !SIGN_IMG_RE.test(String(p[col]))) return fail('서명 이미지 형식이 올바르지 않습니다.');
+      if (p[col] && String(p[col]).length > 400000) return fail('서명 이미지가 너무 큽니다.');
+    }
+    if (p.emp_id && !eIds.has(String(p.emp_id))) warnings.push(`연차촉진 데이터의 직원 번호(${p.emp_id})를 직원 명부에서 찾지 못했습니다. 이력은 그대로 복원됩니다.`);
+  }
+  const settings = {}, ignoredSettings = [];
+  for (const [k, v] of Object.entries(d.settings)) {
+    if (BACKUP_EXCLUDED_SETTINGS.includes(k)) { ignoredSettings.push(k); continue; }
+    if (v !== null && typeof v !== 'string' && typeof v !== 'number') return fail('설정 값 형식이 올바르지 않습니다: ' + k);
+    settings[k] = String(v ?? '');
+  }
+  if (b.counts && typeof b.counts === 'object') {
+    if ((Number(b.counts.employees) || 0) !== employees.length || (Number(b.counts.requests) || 0) !== requests.length || (Number(b.counts.promotions) || 0) !== promotions.length)
+      return fail('백업 파일의 개수 정보가 실제 데이터와 다릅니다. 파일이 일부 손상되었을 수 있습니다.');
+  }
+  return { data: { employees, requests, promotions, settings }, warnings, ignoredSettings, schemaVersion: ver, exportedAt: b.exportedAt || '' };
+}
+function backupInsert(db, table, row) {
+  const cols = BACKUP_COLUMNS[table].filter(c => row[c] !== undefined && row[c] !== null);
+  const nums = BACKUP_NUM_COLS[table] || [];
+  const sql = `INSERT INTO ${table}(${cols.join(',')}) VALUES(${cols.map(() => '?').join(',')})`;
+  return db.prepare(sql).bind(...cols.map(c => nums.includes(c) ? (Number(row[c]) || 0) : String(row[c])));
+}
+async function applyRestore(db, data, keepUser) {
+  const now = new Date().toISOString();
+  const stmts = [];
+  stmts.push(db.prepare('DELETE FROM requests'));
+  stmts.push(db.prepare('DELETE FROM promotions'));
+  stmts.push(db.prepare('DELETE FROM employees'));
+  for (const e of data.employees) stmts.push(backupInsert(db, 'employees', e));
+  for (const r of data.requests) stmts.push(backupInsert(db, 'requests', r));
+  for (const p of data.promotions) stmts.push(backupInsert(db, 'promotions', p));
+  for (const [k, v] of Object.entries(data.settings)) {
+    if (BACKUP_EXCLUDED_SETTINGS.includes(k)) continue;
+    stmts.push(db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=?').bind(k, v, v));
+  }
+  // 복원 후 직원 세션은 정리 (관리자·지금 복원하는 세션은 유지)
+  stmts.push(db.prepare("DELETE FROM sessions WHERE user NOT IN ('admin', ?)").bind(String(keepUser || 'admin')));
+  if (typeof db.batch === 'function') await db.batch(stmts);
+  else for (const s of stmts) await s.run();
+  await setSetting(db, 'lastRestoreAt', now);
+  return { restoredAt: now };
+}
+
+// ---------- 업데이트 확인 (GitHub 최신 릴리즈) ----------
+let ghReleaseCache = { at: 0, data: null };
+async function latestGithubRelease() {
+  const now = Date.now();
+  if (ghReleaseCache.data && now - ghReleaseCache.at < 10 * 60 * 1000) return ghReleaseCache.data;
+  try {
+    const resp = await fetch(`https://api.github.com/repos/${RELEASE_REPO}/releases/latest`, {
+      headers: { 'User-Agent': 'VacationManager-Cloudflare', 'Accept': 'application/vnd.github+json' } });
+    if (resp.status === 404) { const d = { repo: RELEASE_REPO, latest: null }; ghReleaseCache = { at: now, data: d }; return d; }
+    if (!resp.ok) return { repo: RELEASE_REPO, latest: null, error: 'GitHub 응답 ' + resp.status };
+    const j = await resp.json();
+    const d = { repo: RELEASE_REPO, latest: { tag: j.tag_name || '', name: j.name || '', url: j.html_url || '', publishedAt: j.published_at || '', prerelease: !!j.prerelease,
+      assets: (Array.isArray(j.assets) ? j.assets : []).map(a => ({ name: a.name || '', url: a.browser_download_url || '', size: a.size || 0 })) } };
+    ghReleaseCache = { at: now, data: d };
+    return d;
+  } catch (e) {
+    return { repo: RELEASE_REPO, latest: null, error: 'GitHub 릴리즈 정보를 지금은 불러올 수 없습니다.' };
+  }
+}
+
 // ---------- 첫 실행 시 데이터베이스 자동 준비 (schema.sql 수동 실행 불필요) ----------
 // Promise를 전역에 저장하면 다른 요청에서 재사용돼 Cloudflare cross-request 오류가 난다.
 // 완료 여부(boolean)만 기억하고, 초기화는 각 요청 안에서 실행한다.
@@ -343,6 +822,21 @@ async function ensureSchema(db) {
           token TEXT PRIMARY KEY, platform TEXT DEFAULT '', user TEXT, updated_at TEXT)`,
         `CREATE TABLE IF NOT EXISTS sessions (
           token_hash TEXT PRIMARY KEY, user TEXT, role TEXT, expires TEXT)`,
+        // 연차촉진(미사용 연차 사용 촉구·사용기한 지정 통보) — 직원 1명 × 연도 1행
+        `CREATE TABLE IF NOT EXISTS promotions (
+          id TEXT PRIMARY KEY, year TEXT NOT NULL, emp_id TEXT NOT NULL,
+          user TEXT DEFAULT '', name TEXT DEFAULT '', company TEXT DEFAULT '', dept TEXT DEFAULT '', pos TEXT DEFAULT '',
+          region TEXT DEFAULT '', building TEXT DEFAULT '', hire_date TEXT DEFAULT '',
+          total REAL DEFAULT 0, used REAL DEFAULT 0, remain REAL DEFAULT 0,
+          exempt TEXT DEFAULT '', exempt_auto INTEGER DEFAULT 0, exempt_note TEXT DEFAULT '',
+          emp_status TEXT DEFAULT 'active', resign_date TEXT DEFAULT '',
+          n1_date TEXT DEFAULT '', n1_deadline TEXT DEFAULT '', n1_note TEXT DEFAULT '', n1_saved_at TEXT DEFAULT '',
+          plan_dates TEXT DEFAULT '', plan_note TEXT DEFAULT '', plan_name TEXT DEFAULT '', plan_sign TEXT DEFAULT '',
+          plan_sign_img TEXT DEFAULT '', plan_submitted_at TEXT DEFAULT '',
+          n2_date TEXT DEFAULT '', n2_dates TEXT DEFAULT '', n2_note TEXT DEFAULT '', n2_saved_at TEXT DEFAULT '',
+          ack_name TEXT DEFAULT '', ack_sign TEXT DEFAULT '', ack_sign_img TEXT DEFAULT '', ack_submitted_at TEXT DEFAULT '',
+          created_at TEXT DEFAULT '', updated_at TEXT DEFAULT '')`,
+        `CREATE INDEX IF NOT EXISTS idx_promotions_year_emp ON promotions(year, emp_id)`,
         // 관리자 초기 로그인 admin / admin (로그인 후 꼭 변경)
         `INSERT OR IGNORE INTO settings(key,value) VALUES
           ('adminSalt','7fc3f4845cde8adcc588a04921a5a51c'),
@@ -353,6 +847,13 @@ async function ensureSchema(db) {
       try { await db.prepare("ALTER TABLE requests ADD COLUMN cancel_of TEXT DEFAULT ''").run(); } catch (e) {}
       try { await db.prepare("ALTER TABLE employees ADD COLUMN is_admin INTEGER DEFAULT 0").run(); } catch (e) {}
       try { await db.prepare("ALTER TABLE devices ADD COLUMN sub TEXT DEFAULT ''").run(); } catch (e) {}
+      // 기존 D1 호환: 지역·건물명·입사일·예외 구분·퇴사일·재직 상태 (이미 있으면 오류는 무시)
+      for (const [col, ddl] of [
+        ['region', "TEXT DEFAULT ''"], ['building', "TEXT DEFAULT ''"], ['hire_date', "TEXT DEFAULT ''"],
+        ['promo_exempt', "TEXT DEFAULT ''"], ['resign_date', "TEXT DEFAULT ''"], ['status', "TEXT DEFAULT 'active'"],
+      ]) {
+        try { await db.prepare(`ALTER TABLE employees ADD COLUMN ${col} ${ddl}`).run(); } catch (e) {}
+      }
       // 결재는 담당 1칸만: 예전에 담당 승인까지 된 건은 승인완료로 마무리한다
       await db.prepare("UPDATE requests SET status='승인완료' WHERE status='담당승인'").run();
       await db.prepare(`UPDATE requests SET status='취소완료' WHERE status='승인완료' AND kind<>'휴가취소'
@@ -375,6 +876,8 @@ async function handleApi(req, env, action) {
       }
       const emp = await db.prepare('SELECT * FROM employees WHERE user=? AND active=1').bind(user).first();
       if (!emp || await hashPw(emp.salt, pw) !== emp.pw_hash) return err('아이디 또는 비밀번호가 틀렸습니다.', 401);
+      // 퇴사 처리된 직원은 로그인·신청 불가 (기록·이력은 그대로 보존)
+      if ((emp.status || 'active') === 'resigned') return err('퇴사 처리된 계정입니다. 관리자에게 문의해 주세요.', 403);
       // 관리자로 지정된 직원은 자기 아이디로 로그인해도 관리자 권한 (직원 화면도 함께 사용)
       const role = emp.is_admin ? 'admin' : 'employee';
       return json({ token: await newSession(db, user, role), role, isEmployee: true, employee: empPublic(emp) });
@@ -385,14 +888,20 @@ async function handleApi(req, env, action) {
       const emp = await db.prepare('SELECT * FROM employees WHERE user=?').bind(s.user).first();
       if (!emp) return err('직원 정보를 찾을 수 없습니다.', 404);
       const { results } = await db.prepare('SELECT * FROM requests WHERE user=? ORDER BY created_at DESC').bind(s.user).all();
-      return json({ role: s.role, isEmployee: true, employee: empPublic(emp),
-        balance: await balance(db, emp, new Date().getFullYear()), requests: results.map(reqPublic) });
+      const today = kstToday(), year = today.slice(0, 4);
+      // 연차촉진 대상이면 고지서·직원 제출 현황을 함께 보여 준다 (관리자가 아직 아무것도 안 했어도 자동 생성)
+      await syncPromotions(db, year);
+      const promo = await db.prepare('SELECT * FROM promotions WHERE year=? AND emp_id=?').bind(year, String(emp.id)).first();
+      return json({ role: s.role, isEmployee: true, employee: empPublic(emp), today, version: APP_VERSION,
+        balance: await balance(db, emp, Number(year)), requests: results.map(reqPublic),
+        promotion: promo ? promoPublic(promo, today) : null });
     }
     case 'submit': {
       const s = await auth(req, db);
       if (s.user === 'admin') return err('권한이 없습니다.');
       const emp = await db.prepare('SELECT * FROM employees WHERE user=?').bind(s.user).first();
       if (!emp) return err('직원 정보를 찾을 수 없습니다.', 404);
+      if ((emp.status || 'active') === 'resigned') return err('퇴사 처리된 직원은 연차 신청을 할 수 없습니다.', 403);
       if (p.cancelOf) {
         const orig = await db.prepare('SELECT * FROM requests WHERE id=?').bind(p.cancelOf).first();
         if (!orig || orig.user !== emp.user) return err('취소할 신청서를 찾을 수 없습니다.', 404);
@@ -454,7 +963,9 @@ async function handleApi(req, env, action) {
       const reqs = await db.prepare('SELECT * FROM requests ORDER BY created_at DESC').all();
       const dev = await db.prepare('SELECT COUNT(*) c FROM devices').first();
       return json({ employees: emps.results.map(empPublic), requests: reqs.results.map(reqPublic),
-        settings: { approver1: set.approver1 || '담당', company: set.company || '' },
+        settings: { approver1: set.approver1 || '담당', company: set.company || '',
+          lastBackupAt: set.lastBackupAt || '', lastRestoreAt: set.lastRestoreAt || '' },
+        version: APP_VERSION,
         push: { configured: pushConfigured(env), devices: dev.c } });
     }
     case 'decide': {
@@ -498,10 +1009,17 @@ async function handleApi(req, env, action) {
       }
       const clash = all.find(x => x.user === e.user && (!existing || x.id !== existing.id));
       if (clash || e.user === 'admin') return err('이미 쓰는 아이디입니다. 동명이인은 이름1, 이름2처럼 숫자를 붙여 주세요.');
+      // 지역·건물명·입사일·예외 구분: 보내지 않은 값(undefined)은 기존 값을 유지한다.
+      const keepCol = (val, col) => val !== undefined ? String(val ?? '').trim() : (existing ? (existing[col] || '') : '');
+      const region = keepCol(e.region, 'region'), building = keepCol(e.building, 'building');
+      const hireDate = keepCol(e.hireDate, 'hire_date');
+      if (hireDate && !isYmd(hireDate)) return err('입사일은 2026-01-31 같은 날짜 형식으로 넣어 주세요.');
+      const promoExempt = keepCol(e.promoExempt, 'promo_exempt');
+      if (promoExempt && !PROMO_EXEMPT.includes(promoExempt)) return err('예외 구분 값이 올바르지 않습니다.');
       if (existing) {
-        await db.prepare('UPDATE employees SET name=?,user=?,company=?,dept=?,pos=?,total=?,used_base=?,active=1 WHERE id=?')
+        await db.prepare('UPDATE employees SET name=?,user=?,company=?,dept=?,pos=?,total=?,used_base=?,region=?,building=?,hire_date=?,promo_exempt=?,active=1 WHERE id=?')
           .bind(e.name, e.user, e.company || '', e.dept || '', e.pos || '',
-            Number(e.total) || 0, Number(e.usedBase) || 0, existing.id).run();
+            Number(e.total) || 0, Number(e.usedBase) || 0, region, building, hireDate, promoExempt, existing.id).run();
         if (e.pw) {
           const salt = randHex();
           await db.prepare('UPDATE employees SET salt=?,pw_hash=?,must_change=1 WHERE id=?')
@@ -509,10 +1027,11 @@ async function handleApi(req, env, action) {
         }
       } else {
         const salt = randHex(), pw = e.pw || INITIAL_PW;
-        await db.prepare(`INSERT INTO employees(id,user,name,company,dept,pos,total,used_base,pw_hash,salt,must_change,active)
-          VALUES(?,?,?,?,?,?,?,?,?,?,1,1)`)
+        await db.prepare(`INSERT INTO employees(id,user,name,company,dept,pos,total,used_base,pw_hash,salt,must_change,active,region,building,hire_date,promo_exempt,resign_date,status)
+          VALUES(?,?,?,?,?,?,?,?,?,?,1,1,?,?,?,?,'','active')`)
           .bind(crypto.randomUUID(), e.user, e.name, e.company || '', e.dept || '', e.pos || '',
-            Number(e.total) || 0, Number(e.usedBase) || 0, await hashPw(salt, pw), salt).run();
+            Number(e.total) || 0, Number(e.usedBase) || 0, await hashPw(salt, pw), salt,
+            region, building, hireDate, promoExempt).run();
       }
       return json({ ok: true, user: e.user });
     }
@@ -595,19 +1114,28 @@ async function handleApi(req, env, action) {
             }
             found.user = user;
           }
-          writes.push(db.prepare('UPDATE employees SET company=?,dept=?,pos=?,total=?,used_base=?,active=1 WHERE id=?')
+          // 엑셀에 칸이 있는 항목만 갱신하고, 없으면 기존 값 유지 (지역·건물명·입사일·예외 구분)
+          const pick = (val, old) => val !== undefined ? String(val ?? '').trim() : (old || '');
+          let ex = pick(item.promoExempt, found.promo_exempt); if (ex && !PROMO_EXEMPT.includes(ex)) ex = '';
+          let hire = pick(item.hireDate, found.hire_date); if (hire && !isYmd(hire)) hire = '';
+          writes.push(db.prepare('UPDATE employees SET company=?,dept=?,pos=?,total=?,used_base=?,region=?,building=?,hire_date=?,promo_exempt=?,active=1 WHERE id=?')
             .bind(item.company || '', item.dept || '', item.pos || '',
-              Number(item.total) || 0, Number(item.usedBase) || 0, found.id));
+              Number(item.total) || 0, Number(item.usedBase) || 0,
+              pick(item.region, found.region), pick(item.building, found.building), hire, ex, found.id));
           updated++;
         } else {
           const user = makeNameId(item.name, taken, nameCounts[normName(item.name)] > 1);
           taken.add(user);
+          const reg = String(item.region ?? '').trim(), bld = String(item.building ?? '').trim();
+          const ex = PROMO_EXEMPT.includes(String(item.promoExempt ?? '').trim()) ? String(item.promoExempt).trim() : '';
+          const hire = isYmd(item.hireDate) ? String(item.hireDate) : '';
           const emp = { id: crypto.randomUUID(), user, name: item.name, company: item.company || '',
-            dept: item.dept || '', pos: item.pos || '' };
-          writes.push(db.prepare(`INSERT INTO employees(id,user,name,company,dept,pos,total,used_base,pw_hash,salt,must_change,active)
-            VALUES(?,?,?,?,?,?,?,?,?,?,1,1)`)
+            dept: item.dept || '', pos: item.pos || '', region: reg, building: bld, hire_date: hire, promo_exempt: ex, user_status: 'active' };
+          writes.push(db.prepare(`INSERT INTO employees(id,user,name,company,dept,pos,total,used_base,pw_hash,salt,must_change,active,region,building,hire_date,promo_exempt,resign_date,status)
+            VALUES(?,?,?,?,?,?,?,?,?,?,1,1,?,?,?,?,'','active')`)
             .bind(emp.id, user, item.name, item.company || '', item.dept || '', item.pos || '',
-              Number(item.total) || 0, Number(item.usedBase) || 0, preHash[idx].hash, preHash[idx].salt));
+              Number(item.total) || 0, Number(item.usedBase) || 0, preHash[idx].hash, preHash[idx].salt,
+              reg, bld, hire, ex));
           existing.push(emp);
           matchedIds.add(emp.id);
           added++;
@@ -652,6 +1180,153 @@ async function handleApi(req, env, action) {
       await auth(req, db, 'admin');
       return json({ sent: await sendPush(env, db, '연차관리 알림 시험', '담당자 기기로 알림이 도착했습니다.') });
     }
+    // ---------- 연차촉진 ----------
+    case 'promotionData': {
+      await auth(req, db, 'admin');
+      return json(await promoDataFor(db, p.year));
+    }
+    case 'promotionSave': {
+      await auth(req, db, 'admin');
+      const row = await db.prepare('SELECT * FROM promotions WHERE id=?').bind(String(p.id || '')).first();
+      if (!row) return err('연차촉진 대상자를 찾을 수 없습니다.', 404);
+      const now = new Date().toISOString();
+      const stage = String(p.stage) === '2' ? 2 : 1;
+      const date = String(p.date || '').trim() || kstToday();
+      if (!isYmd(date)) return err('통보일(작성일)을 날짜로 넣어 주세요.');
+      if (date.slice(0, 4) !== String(row.year)) return err(`통보일은 대상 연도(${row.year}) 안의 날짜여야 합니다.`);
+      const note = String(p.note ?? '').slice(0, 1000);
+      // 자동 입력된 직원 정보 중 관리자가 고친 부분을 직원 명부·대상 행에 저장
+      const prof = p.profile && typeof p.profile === 'object' ? p.profile : null;
+      let region = row.region || '', building = row.building || '', pos = row.pos || '', hireDate = row.hire_date || '';
+      if (prof) {
+        if (prof.region !== undefined) region = String(prof.region || '').trim();
+        if (prof.building !== undefined) building = String(prof.building || '').trim();
+        if (prof.pos !== undefined) pos = String(prof.pos || '').trim();
+        if (prof.hireDate !== undefined) hireDate = String(prof.hireDate || '').trim();
+        if (hireDate && !isYmd(hireDate)) return err('입사일은 날짜 형식으로 넣어 주세요.');
+        await db.prepare('UPDATE employees SET region=?,building=?,pos=?,hire_date=? WHERE id=?')
+          .bind(region, building, pos, hireDate, row.emp_id).run();
+      }
+      if (stage === 1) {
+        const deadline = String(p.deadline || '').trim() || addDays(date, 10);
+        if (!isYmd(deadline)) return err('회신 기한을 날짜로 넣어 주세요.');
+        if (deadline < date) return err('회신 기한은 통보일과 같거나 그 이후여야 합니다.');
+        const savedAt = row.n1_saved_at || now;
+        await db.prepare('UPDATE promotions SET region=?,building=?,pos=?,hire_date=?,n1_date=?,n1_deadline=?,n1_note=?,n1_saved_at=?,updated_at=? WHERE id=?')
+          .bind(region, building, pos, hireDate, date, deadline, note, savedAt, now, row.id).run();
+        return json({ ok: true, id: row.id, stage: 1, savedAt, noticeUrl: '/api/notice/' + row.id + '?stage=1' });
+      }
+      // 2차: 미사용 연차 사용 지정일
+      const nd = normalizePlanDates(p.dates, String(row.year), date);
+      if (nd.error) return err(nd.error);
+      const sum = round2(nd.dates.reduce((s, d) => s + d.days, 0));
+      const remain = Number(row.remain) || 0;
+      if (sum > remain) return err(`잔여 연차(${remain}일)보다 많은 날짜를 지정할 수 없습니다. (현재 ${sum}일)`);
+      const savedAt = row.n2_saved_at || now;
+      await db.prepare('UPDATE promotions SET region=?,building=?,pos=?,hire_date=?,n2_date=?,n2_dates=?,n2_note=?,n2_saved_at=?,updated_at=? WHERE id=?')
+        .bind(region, building, pos, hireDate, date, JSON.stringify(nd.dates), note, savedAt, now, row.id).run();
+      return json({ ok: true, id: row.id, stage: 2, savedAt, days: sum, remain, shortfall: round2(remain - sum), noticeUrl: '/api/notice/' + row.id + '?stage=2' });
+    }
+    case 'promotionSetExempt': {
+      await auth(req, db, 'admin');
+      const row = await db.prepare('SELECT * FROM promotions WHERE id=?').bind(String(p.id || '')).first();
+      if (!row) return err('연차촉진 대상자를 찾을 수 없습니다.', 404);
+      const exempt = String(p.exempt || '').trim();
+      if (exempt && !PROMO_EXEMPT.includes(exempt)) return err('예외 구분 값이 올바르지 않습니다.');
+      await db.prepare('UPDATE employees SET promo_exempt=? WHERE id=?').bind(exempt, row.emp_id).run();
+      await db.prepare('UPDATE promotions SET exempt=?,exempt_auto=0,exempt_note=?,updated_at=? WHERE id=?')
+        .bind(exempt, exempt ? String(p.note || '').slice(0, 200) : '', new Date().toISOString(), row.id).run();
+      return json(await promoDataFor(db, p.year || row.year));
+    }
+    case 'promotionPlan': {
+      const s = await auth(req, db);
+      if (s.user === 'admin') return err('권한이 없습니다.');
+      const emp = await db.prepare('SELECT * FROM employees WHERE user=?').bind(s.user).first();
+      if (!emp) return err('직원 정보를 찾을 수 없습니다.', 404);
+      if ((emp.status || 'active') === 'resigned') return err('퇴사 처리된 직원은 제출할 수 없습니다.', 403);
+      const today = kstToday();
+      const year = String(p.year || today.slice(0, 4));
+      await syncPromotions(db, year);
+      const row = await db.prepare('SELECT * FROM promotions WHERE year=? AND emp_id=?').bind(year, String(emp.id)).first();
+      if (!row) return err('연차촉진 대상이 아닙니다.', 404);
+      if (isExemptVal(row.exempt)) return err('연차촉진 제외 대상으로 등록되어 있습니다.');
+      if (!row.n1_saved_at) return err('아직 통보된 연차촉진 고지서가 없습니다. 관리자에게 문의해 주세요.');
+      const nd = normalizePlanDates(p.dates, year, row.n1_date || '');
+      if (nd.error) return err(nd.error);
+      const planDays = round2(nd.dates.reduce((a, d) => a + d.days, 0));
+      const remain = Number(row.remain) || 0;
+      if (planDays > remain) return err(`잔여 연차(${remain}일)보다 많은 날짜를 제출할 수 없습니다. (현재 ${planDays}일)`);
+      const sg = normalizeSign(p, emp.name);
+      if (sg.error) return err(sg.error);
+      const now = new Date().toISOString();
+      await db.prepare('UPDATE promotions SET plan_dates=?,plan_note=?,plan_name=?,plan_sign=?,plan_sign_img=?,plan_submitted_at=?,updated_at=? WHERE id=?')
+        .bind(JSON.stringify(nd.dates), String(p.note || '').slice(0, 500), sg.sign.name, sg.sign.type, sg.sign.img, now, now, row.id).run();
+      return json({ ok: true, planDays, remain, submittedAt: now, dates: nd.dates });
+    }
+    case 'promotionAck': {
+      const s = await auth(req, db);
+      if (s.user === 'admin') return err('권한이 없습니다.');
+      const emp = await db.prepare('SELECT * FROM employees WHERE user=?').bind(s.user).first();
+      if (!emp) return err('직원 정보를 찾을 수 없습니다.', 404);
+      if ((emp.status || 'active') === 'resigned') return err('퇴사 처리된 직원은 제출할 수 없습니다.', 403);
+      const today = kstToday();
+      const year = String(p.year || today.slice(0, 4));
+      await syncPromotions(db, year);
+      const row = await db.prepare('SELECT * FROM promotions WHERE year=? AND emp_id=?').bind(year, String(emp.id)).first();
+      if (!row) return err('연차촉진 대상이 아닙니다.', 404);
+      if (isExemptVal(row.exempt)) return err('연차촉진 제외 대상으로 등록되어 있습니다.');
+      if (!row.n2_saved_at) return err('아직 통보된 2차 사용시기 지정 통보서가 없습니다.');
+      const sg = normalizeSign(p, emp.name);
+      if (sg.error) return err(sg.error);
+      const now = new Date().toISOString();
+      await db.prepare('UPDATE promotions SET ack_name=?,ack_sign=?,ack_sign_img=?,ack_submitted_at=?,updated_at=? WHERE id=?')
+        .bind(sg.sign.name, sg.sign.type, sg.sign.img, now, now, row.id).run();
+      return json({ ok: true, submittedAt: now });
+    }
+    case 'setEmployeeStatus': {
+      await auth(req, db, 'admin');
+      const emp = await db.prepare('SELECT * FROM employees WHERE id=?').bind(String(p.id || '')).first();
+      if (!emp || !emp.active) return err('직원 정보를 찾을 수 없습니다.', 404);
+      const action = String(p.action || '');
+      if (action === 'resign') {
+        const d = String(p.resignDate || '').trim() || kstToday();
+        if (!isYmd(d)) return err('퇴사일은 날짜 형식으로 넣어 주세요.');
+        await db.prepare("UPDATE employees SET status='resigned',resign_date=? WHERE id=?").bind(d, emp.id).run();
+        const yrs = new Set((await db.prepare('SELECT DISTINCT year FROM promotions WHERE emp_id=?').bind(emp.id).all()).results.map(r => String(r.year)));
+        yrs.add(kstToday().slice(0, 4)); yrs.add(d.slice(0, 4));
+        for (const y of yrs) await syncPromotions(db, y);
+        return json({ ok: true, status: 'resigned', resignDate: d, name: emp.name });
+      }
+      if (action === 'restore') {
+        await db.prepare("UPDATE employees SET status='active',resign_date='' WHERE id=?").bind(emp.id).run();
+        const yrs = new Set((await db.prepare('SELECT DISTINCT year FROM promotions WHERE emp_id=?').bind(emp.id).all()).results.map(r => String(r.year)));
+        yrs.add(kstToday().slice(0, 4));
+        for (const y of yrs) await syncPromotions(db, y);
+        return json({ ok: true, status: 'active', name: emp.name });
+      }
+      return err('알 수 없는 요청입니다.');
+    }
+    // ---------- 관리자 전체 백업 / 복원 ----------
+    case 'admin/restore': {
+      const s = await auth(req, db, 'admin');
+      const v = validateBackup(p.backup);
+      if (v.error) return err(v.error);
+      const cur = {
+        employees: (await db.prepare('SELECT COUNT(*) c FROM employees WHERE active=1').first()).c,
+        requests: (await db.prepare('SELECT COUNT(*) c FROM requests').first()).c,
+        promotions: (await db.prepare('SELECT COUNT(*) c FROM promotions').first()).c,
+      };
+      const d = v.data;
+      const counts = { employees: d.employees.length, requests: d.requests.length, promotions: d.promotions.length, settings: Object.keys(d.settings).length };
+      const preview = { exportedAt: v.exportedAt, schemaVersion: v.schemaVersion, counts, current: cur, warnings: v.warnings,
+        ignoredSettings: v.ignoredSettings,
+        employees: { active: d.employees.filter(e => (e.status || 'active') !== 'resigned').length, resigned: d.employees.filter(e => e.status === 'resigned').length } };
+      if (p.mode !== 'confirm') return json({ ok: true, preview, needConfirm: true });
+      if (p.confirm !== true) return err('복원하려면 백업 내용을 확인했다는 체크(confirm)가 필요합니다.');
+      const r = await applyRestore(db, d, s.user);
+      return json({ ok: true, restored: counts, restoredAt: r.restoredAt,
+        notes: ['관리자 비밀번호와 기기 푸쉬 구독은 현재 값이 유지됩니다.', '직원 로그인 세션은 정리되어 다시 로그인해야 합니다.'] });
+    }
     default: return err('알 수 없는 요청입니다.', 404);
   }
 }
@@ -660,7 +1335,34 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     try {
+      // 업데이트 확인: 화면 버전 + GitHub 최신 릴리즈 (외부 API가 실패해도 로컬 버전만으로 정상 응답)
+      if (url.pathname === '/api/version') {
+        const gh = await latestGithubRelease();
+        return new Response(JSON.stringify({ ok: true, version: APP_VERSION, build: APP_BUILD, runtime: 'cloudflare-workers', repo: RELEASE_REPO, github: gh }),
+          { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
+      }
       if (url.pathname.startsWith('/api/')) await ensureSchema(env.DB);
+      // 관리자 전체 백업 내려받기 (JSON)
+      if (url.pathname === '/api/admin/backup') {
+        await auth(req, env.DB, 'admin');
+        const backup = await buildBackup(env.DB);
+        await setSetting(env.DB, 'lastBackupAt', new Date().toISOString());
+        const fname = 'vacation-backup-' + kstToday() + '.json';
+        return new Response(JSON.stringify(backup, null, 1), { headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Content-Disposition': `attachment; filename="${fname}"`, 'Cache-Control': 'no-store' } });
+      }
+      // 연차촉진 고지서 인쇄용 화면 (A4 1장, /api/pdf/:id와 같은 방식으로 번호로 바로 열기)
+      if (url.pathname.startsWith('/api/notice/')) {
+        const id = decodeURIComponent(url.pathname.slice('/api/notice/'.length));
+        const stage = url.searchParams.get('stage') === '2' ? 2 : 1;
+        const p = await env.DB.prepare('SELECT * FROM promotions WHERE id=?').bind(id).first();
+        if (!p) return err('연차촉진 고지서를 찾을 수 없습니다.', 404);
+        if (stage === 1 && !p.n1_saved_at) return err('아직 작성되지 않은 1차 촉구서입니다.', 404);
+        if (stage === 2 && !p.n2_saved_at) return err('아직 작성되지 않은 2차 통보서입니다.', 404);
+        return new Response(promoNoticeHtml(p, stage, await settings(env.DB)),
+          { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+      }
       if (url.pathname.startsWith('/api/pdf/')) {
         const id = url.pathname.slice('/api/pdf/'.length);
         const r = await env.DB.prepare('SELECT * FROM requests WHERE id=?').bind(id).first();

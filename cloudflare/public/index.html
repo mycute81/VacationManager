@@ -1,11 +1,12 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="app-version" content="1.1.0">
 <title>VacationManager 연차관리</title>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <style>
 :root{--blue:#0369a1;--blue-d:#0c4a6e;--line:#bae6fd;--bg:#eef6fb;--accent:#ea580c}
 *{box-sizing:border-box}
-body{margin:0;font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;background:var(--bg);color:var(--blue-d);font-size:16px;line-height:1.5}
+body{margin:0;font-family:"Gulim","굴림","Noto Sans KR","NanumGothic","Malgun Gothic","Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;background:var(--bg);color:var(--blue-d);font-size:16px;line-height:1.5}
 header{position:sticky;top:0;z-index:50;background:var(--blue);color:#fff;padding:12px clamp(14px,2vw,28px);display:flex;gap:12px;align-items:center;flex-wrap:wrap;box-shadow:0 2px 10px rgba(3,105,161,.25)}
 header h1{font-size:24px;margin:0}.badge{background:var(--accent);color:#fff;border-radius:999px;padding:4px 12px;font-weight:700}
 main{width:min(1720px,calc(100% - 28px));margin:0 auto;padding:20px 0 36px}
@@ -49,12 +50,14 @@ th{background:#e7eff5;white-space:nowrap}.st{border-radius:999px;padding:3px 10p
 @media(min-width:1100px){
  #empMain{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:16px;align-items:start}
  #empMain .card{margin-bottom:0}
- .emp-profile{grid-column:1/-1}.emp-submit{grid-row:2/span 2}.emp-list{grid-column:2;align-self:start}.emp-pw{grid-column:2;align-self:start}
+ .emp-profile{grid-column:1/-1}.emp-promo{grid-column:1/-1}
+ .emp-submit{grid-column:1;grid-row:3/span 2}.emp-cancel{grid-column:1;grid-row:5}
+ .emp-list{grid-column:2;grid-row:3;align-self:start}.emp-pw{grid-column:2;grid-row:4;align-self:start}
 }
 @media(min-width:1280px){
  #adminMain{display:grid;grid-template-columns:1fr;gap:16px;align-items:start}
  #adminMain .card{margin-bottom:0}
- .admin-nav,#cardSummary,#cardReqs,#cardLookup,#cardEmps,#cardSettings{grid-column:1/-1}
+ .admin-nav,#cardSummary,#cardReqs,#cardLookup,#cardEmps,#cardPromo,#cardPromoRegion,#cardSettings{grid-column:1/-1}
  .cal .day{min-height:112px}
 }
 @media(max-width:700px){
@@ -66,7 +69,7 @@ th{background:#e7eff5;white-space:nowrap}.st{border-radius:999px;padding:3px 10p
 }
 
 /* 모바일: 가로 넘침 방지 + 표 가로 스크롤 */
-html,body{overflow-x:hidden;max-width:100%;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html,body{overflow-x:clip;max-width:100%;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .grid>*{min-width:0}
 input,select,textarea{min-width:0}
 @media(max-width:700px){
@@ -107,10 +110,89 @@ input,select,textarea{min-width:0}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 #toast{position:fixed;right:18px;bottom:18px;background:var(--blue-d);color:#fff;padding:16px 20px;border-radius:14px;display:none;z-index:99;max-width:90vw}
+/* ===== 연차촉진 ===== */
+.ver{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.55);color:#fff;border-radius:999px;padding:4px 10px;font-size:13px;font-weight:700;white-space:nowrap}
+.promo-badge{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.pbadge{display:inline-flex;align-items:center;gap:6px;border-radius:10px;padding:8px 12px;font-size:14px;font-weight:700;border:1px solid var(--line);background:#f0f9ff;line-height:1.35}
+.pbadge.red{background:#fee2e2;border-color:#fca5a5;color:#991b1b}
+.pbadge.orange{background:#ffedd5;border-color:#fdba74;color:#9a3412}
+.pbadge.green{background:#dcfce7;border-color:#86efac;color:#166534}
+.pbadge.gray{background:#f1f5f9;border-color:#cbd5e1;color:#334155}
+.promo-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:10px 0}
+.pstat{background:#f0f9ff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;text-align:left}
+.pstat b{display:block;font-size:22px;line-height:1.2}
+.pstat span{font-size:13px;color:#475569;font-weight:700}
+.seg{display:inline-flex;border:1px solid #7dd3fc;border-radius:12px;overflow:hidden;background:#fff;flex-wrap:wrap;max-width:100%}
+.seg button{border:0;border-radius:0;border-right:1px solid #bae6fd;min-height:44px;padding:8px 14px;font-size:14px}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--blue);color:#fff}
+.chip{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;white-space:nowrap;line-height:1.5}
+.chip.green{background:#dcfce7;color:#166534}.chip.amber{background:#fef3c7;color:#92400e}.chip.red{background:#fee2e2;color:#991b1b}
+.chip.gray{background:#e5e7eb;color:#374151}.chip.blue{background:#dbeafe;color:#1e40af}.chip.purple{background:#ede9fe;color:#5b21b6}
+.clickrow{cursor:pointer}
+.clickrow:hover td{background:#f0f9ff}
+.promo-table td{white-space:nowrap;vertical-align:middle}
+.promo-table td.wrap{white-space:normal;min-width:150px}
+.mono{font-variant-numeric:tabular-nums}
+.sig-img{max-height:44px;max-width:120px;vertical-align:middle;border:1px solid #cbd5e1;border-radius:6px;background:#fff;display:inline-block}
+select.pm-exempt{width:auto;min-height:38px;padding:4px 8px;font-size:13px}
+.reg-h{margin:16px 0 8px;font-size:17px}
+.modal{position:fixed;inset:0;z-index:80;background:rgba(12,74,110,.55);display:flex;align-items:flex-start;justify-content:center;padding:14px 12px;overflow-y:auto}
+.modal-card{background:#fff;border-radius:18px;width:min(900px,100%);box-shadow:0 10px 40px rgba(0,0,0,.3);padding:12px 20px 14px;margin:auto 0}
+.modal-head{display:flex;align-items:center;gap:10px;justify-content:space-between;position:sticky;top:-12px;background:#fff;padding:4px 0 8px;z-index:2;border-bottom:1px solid #e0f2fe;margin:-4px 0 6px}
+.modal-head h2{margin:0;font-size:20px}
+.modal h3{font-size:15px;margin:8px 0 2px}
+.modal .grid{gap:2px 12px}
+.modal label{margin:4px 0 3px;font-size:14px}
+.modal input,.modal select,.modal textarea{min-height:42px;padding:8px 10px}
+.modal .bal{display:flex;flex-wrap:wrap;gap:6px;width:auto}
+.modal .bal span{padding:6px 12px;font-size:14.5px;text-align:left}
+.modal .pm-actions{position:sticky;bottom:-14px;background:#fff;padding:8px 0 2px;border-top:1px solid #e0f2fe;margin-top:6px;z-index:2}
+@media(min-width:900px){.modal .grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.n2row,.planrow{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.n2row input[type=date],.planrow input[type=date]{flex:1 1 0;min-width:0;width:auto}
+.n2row select,.planrow select{width:106px;flex:0 0 auto;min-height:44px;padding:6px 6px}
+.n2row button,.planrow button{flex:0 0 auto;white-space:nowrap;padding:8px 10px}
+.pm-empbox{background:#f0f9ff;border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:6px 0;font-size:13.5px;line-height:1.65}
+/* 직원 연차촉진 카드 */
+.emp-promo{border:2px solid #fdba74}
+.promo-block{background:#fff7ed;border:1px solid #fdba74;border-radius:12px;padding:12px;margin-top:10px}
+.promo-block.done{background:#f0fdf4;border-color:#86efac}
+.promo-kv{display:grid;grid-template-columns:86px minmax(0,1fr);gap:4px 10px;font-size:14px;margin:8px 0;align-items:start}
+.promo-kv b.lbl{color:#475569}
+.signpad{border:2px dashed #7dd3fc;border-radius:12px;background:#fff;touch-action:none;width:100%;height:150px;display:block;cursor:crosshair}
+.checkline{display:flex;gap:8px;align-items:flex-start;font-weight:700;margin:8px 0;cursor:pointer}
+.checkline input{width:22px;height:22px;min-height:0;flex:0 0 auto;margin-top:2px}
+/* 백업 */
+.restore-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:8px;margin:8px 0}
+.restore-grid div{background:#fff;border:1px solid #fdba74;border-radius:10px;padding:8px 10px}
+.restore-grid b{display:block;font-size:20px}
+#updateNote{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:95;background:#0c4a6e;color:#fff;border-radius:14px;padding:14px 16px;max-width:min(600px,94vw);box-shadow:0 8px 30px rgba(0,0,0,.35);display:none;font-size:15px;line-height:1.6}
+#updateNote a{color:#fde68a;font-weight:700}
+@media(max-width:700px){
+ header{flex-wrap:wrap;row-gap:6px}
+ header h1{font-size:19px}
+ #verBadge{font-size:12px;padding:3px 8px}
+ .promo-badge{flex-direction:column;align-items:stretch}
+ .pbadge{white-space:normal;font-size:13px}
+ .promo-stats{grid-template-columns:repeat(2,1fr)}
+ .modal{padding:0}
+ .modal-card{border-radius:0;width:100%;min-height:100%;padding:12px 12px 16px;margin:0}
+ .modal-head{top:-12px;margin:-4px 0 8px}
+ .modal .pm-actions{bottom:-16px}
+ .modal .grid{grid-template-columns:1fr 1fr}
+ .promo-kv{grid-template-columns:74px minmax(0,1fr)}
+ .seg{width:100%}.seg button{flex:1;padding:8px 6px;font-size:13px}
+ .promo-table td.wrap{min-width:120px}
+ .n2row select,.planrow select{width:86px;font-size:13px;padding:6px 2px}
+ .n2row input[type=date],.planrow input[type=date]{font-size:13.5px;padding:6px 4px}
+ .n2row button,.planrow button{padding:8px 8px;font-size:13px}
+}
 </style></head><body>
-<header><h1>연차관리</h1><span class="sub">클라우드판</span><span style="flex:1"></span>
+<header><h1>연차관리</h1><span class="sub">클라우드판</span><span class="ver" id="verBadge" title="현재 버전">v1.1.0</span><span style="flex:1"></span>
 <button class="badge" id="pendingBadge" style="display:none;border:0;min-height:40px" onclick="goPending()" title="결재 대기 신청서 보기"></button>
 <button class="small" id="viewToggleBtn" style="display:none" onclick="toggleView()"></button>
+<button class="small" id="updateBtn" onclick="checkUpdate()" title="버전과 업데이트 확인">업데이트 확인</button>
 <button class="small" id="logoutBtn" style="display:none" onclick="logout()">로그아웃</button></header>
 <main>
 <section id="loginCard" class="card">
@@ -124,6 +206,10 @@ input,select,textarea{min-width:0}
 <section id="empMain" style="display:none">
  <div class="card emp-profile"><div class="row"><div><div class="big" id="empName"></div><div class="muted" id="empInfo"></div></div>
  <span style="flex:1"></span><div class="bal" id="empBal"></div></div></div>
+ <div class="card emp-promo" id="empPromoCard" style="display:none"><h2>연차촉진 고지서</h2>
+  <p class="muted" style="margin-top:0">회사가 통보한 미사용 연차 사용 촉구서·사용일 지정 통보서를 확인하고, 사용 예정일 제출과 서명을 여기서 할 수 있습니다.</p>
+  <div id="empPromoBody"></div>
+ </div>
  <div class="card emp-submit"><h2>연차계 제출</h2>
   <div class="grid submit-grid">
    <div class="kind-cell"><label>구분</label><input type="hidden" id="fKind" value="연차">
@@ -165,6 +251,7 @@ input,select,textarea{min-width:0}
   <button class="small" role="tab" aria-selected="false" data-admin-tab-btn="cal" onclick="showAdminTab('cal')">휴가 달력</button>
   <button class="small" role="tab" aria-selected="false" data-admin-tab-btn="reqs" onclick="showAdminTab('reqs')">신청 목록</button>
   <button class="small" role="tab" aria-selected="false" data-admin-tab-btn="lookup" onclick="showAdminTab('lookup')">휴가 조회</button>
+  <button class="small" role="tab" aria-selected="false" data-admin-tab-btn="promo" onclick="showAdminTab('promo')">연차촉진</button>
   <button class="small" role="tab" aria-selected="false" data-admin-tab-btn="emps" onclick="showAdminTab('emps')">직원 관리</button>
   <button class="small" role="tab" aria-selected="false" data-admin-tab-btn="settings" onclick="showAdminTab('settings')">설정</button>
   <button class="small" onclick="loadAdmin()">새로고침</button>
@@ -210,10 +297,47 @@ input,select,textarea{min-width:0}
   <div id="lkSummary" style="overflow-x:auto;margin-top:10px"></div>
   <div id="lkDetail" style="overflow-x:auto;margin-top:10px"></div></div>
 
+ <div class="card tab-hidden" id="cardPromo" data-admin-tab="promo">
+  <div class="row"><h2 style="margin:0">연차촉진 고지서</h2><span style="flex:1"></span>
+   <label style="margin:0">대상 연도</label><select id="promoYear" style="width:auto;min-height:44px" onchange="loadPromo()" aria-label="대상 연도"></select>
+   <button class="small" onclick="loadPromo()">새로고침</button></div>
+  <p class="muted">잔여 연차가 있는 직원을 자동으로 모아 <b>1차 촉구서(사용시기 지정 요청)</b>와 <b>2차 사용일 지정 통보서</b>를 만듭니다. 직원 이름이나 [서류 작성·인쇄]를 누르면 그 직원에게 보낼 서류 작성 화면이 열립니다. 예외 구분(연차수당지급·신규입사자·해당없음)과 퇴사자는 대상·집계에서 자동 제외됩니다.</p>
+  <div id="promoBadge" class="promo-badge"></div>
+  <div id="promoStats" class="promo-stats"></div>
+  <div class="row" style="margin-top:6px">
+   <div class="seg" role="group" aria-label="대상 보기">
+    <button type="button" class="small on" data-promo-view="target" onclick="setPromoView('target')">촉진 대상</button>
+    <button type="button" class="small" data-promo-view="exempt" onclick="setPromoView('exempt')">예외</button>
+    <button type="button" class="small" data-promo-view="resigned" onclick="setPromoView('resigned')">퇴사자</button>
+    <button type="button" class="small" data-promo-view="all" onclick="setPromoView('all')">전체</button>
+   </div>
+   <select id="promoRegion" style="width:auto" onchange="renderPromo()" aria-label="지역 필터"></select>
+   <select id="promoStatus" style="width:auto" onchange="renderPromo()" aria-label="상태 필터"></select>
+   <input id="promoQ" placeholder="성명·건물·지역·회사 검색" style="width:200px" oninput="renderPromo()">
+   <b id="promoCount" class="muted"></b>
+  </div>
+  <div id="promoList" style="overflow-x:auto;margin-top:10px"></div>
+  <p class="muted" style="margin-bottom:0">행을 클릭하면 개별 발송용 서류 작성 화면이 열립니다. 저장하면 바로 [인쇄 / PDF 저장]으로 A4 고지서를 출력할 수 있습니다.</p>
+ </div>
+
+ <div class="card tab-hidden" id="cardPromoRegion" data-admin-tab="promo">
+  <div class="row"><h2 style="margin:0">지역·건물별 통보 리스트</h2><span style="flex:1"></span>
+   <select id="promoRegRegion" style="width:auto" onchange="renderPromoRegion()" aria-label="지역"></select>
+   <select id="promoRegBuilding" style="width:auto" onchange="renderPromoRegion()" aria-label="건물"></select>
+   <select id="promoRegView" style="width:auto" onchange="renderPromoRegion()" aria-label="보기">
+    <option value="target">촉진 대상</option><option value="all">전체 (예외·퇴사 포함)</option><option value="exempt">예외만</option><option value="resigned">퇴사자만</option></select>
+   <button class="small" onclick="exportPromoRegion()">엑셀(.xlsx) 내보내기</button>
+   <button class="small" onclick="printPromoRegion()">인쇄</button></div>
+  <p class="muted">소속·지역·건물명·직위·성명·입사일·발생연차·사용연차·잔여연차·통보 확인(상태)·서명을 지역·건물별로 묶어 보여 줍니다. 행을 클릭하면 서류 작성 화면이 열립니다. <b id="promoRegCount"></b></p>
+  <div id="promoRegionList" style="overflow-x:auto"></div>
+ </div>
+
  <div class="card tab-hidden" id="cardEmps" data-admin-tab="emps"><h2>직원 관리</h2>
   <p class="muted">직원을 <b>관리자로 지정</b>하면 그 직원은 자기 아이디로 로그인해도 관리자 화면에서 결재할 수 있고 담당 결재자로 설정됩니다. 알림은 그 직원이 자기 폰 앱에서 로그인한 뒤 [이 기기를 담당자 알림 기기로 등록]을 누르면 그 폰으로 갑니다.</p>
-  <div class="row"><b id="empCount"></b><input id="empQ" placeholder="이름·회사·부서 검색" style="width:240px" oninput="renderEmps()">
+  <div class="row"><b id="empCount"></b><input id="empQ" placeholder="이름·회사·지역·건물·부서 검색" style="width:240px" oninput="renderEmps()">
+  <select id="empStatusFilter" style="width:auto" onchange="renderEmps()" aria-label="재직 상태"><option value="">전체 (재직·퇴사)</option><option value="active">재직만</option><option value="resigned">퇴사만</option></select>
   <button class="small" onclick="exportEmps()">엑셀 내보내기</button></div>
+  <p class="muted">퇴사자는 [퇴사 처리]로 재직 상태만 바꿔 기록을 보존합니다(연차촉진·통보 집계·신규 신청에서 자동 제외, 언제든 [재직 복원] 가능). 중도 입사자는 입사일을 넣으면 연차촉진 화면에서 입사 1년 미만이면 자동으로 <b>신규입사자</b>로 구분됩니다.</p>
   <div id="empList" style="overflow:auto;max-height:560px;margin-top:10px"></div>
   <div style="background:#e0f2fe;border-radius:12px;padding:16px;margin-bottom:16px">
    <b style="font-size:18px">엑셀 직원 명부 가져오기</b>
@@ -222,6 +346,7 @@ input,select,textarea{min-width:0}
    아이디는 <b>한글 이름 그대로</b>이고, 동명이인은 <b>이름1, 이름2</b>로 자동 구분됩니다.
    초기 비밀번호는 전부 <b>1234</b>이며 직원은 로그인 후 직접 바꿀 수 있습니다.
    다시 가져오면 정보만 갱신되고 바꾼 비밀번호는 유지됩니다.</p>
+   <p class="muted">통보리스트 양식(소속·지역·건물명·직위·성명·입사일자·총일수)도 읽을 수 있으며 <b>지역·건물명·입사일·예외 구분</b>이 함께 등록됩니다. 새로 추가된 입사자는 자동 등록되고, 퇴사 처리한 직원은 명부에 다시 나타나도 퇴사 상태와 이력이 그대로 보존됩니다.</p>
    <div class="row"><input id="impFile" type="file" accept=".xlsx" style="width:auto;flex:1">
    <button class="primary" onclick="importExcel()">명부 가져오기</button></div>
    <p id="impMsg" style="font-weight:700"></p>
@@ -231,10 +356,14 @@ input,select,textarea{min-width:0}
    <div><label>성명</label><input id="mName"></div><div><label>아이디 (비우면 성명 그대로, 동명이인 이름1·이름2)</label><input id="mUser" placeholder="예: 김철수1"></div>
    <div><label>비밀번호 (새 직원은 비우면 1234, 수정 시 비우면 그대로)</label><input id="mPw"></div>
    <div><label>회사명</label><input id="mCompany" list="companyList"><datalist id="companyList"><option value="(주)우진디엠씨"></option><option value="(주)우진디엠씨 경기지점"></option><option value="(주)강동비엠씨"></option><option value="강동비엠씨"></option><option value="선우종합관리"></option></datalist></div>
-   <div><label>부서</label><input id="mDept"></div><div><label>직책</label><input id="mPos"></div>
+   <div><label>부서 (건물명과 같으면 비워도 됨)</label><input id="mDept"></div><div><label>직책</label><input id="mPos"></div>
+   <div><label>지역</label><input id="mRegion" placeholder="예: 정관"></div><div><label>건물명</label><input id="mBuilding" placeholder="예: 하나빌딩"></div>
+   <div><label>입사일</label><input id="mHire" type="date"></div>
+   <div><label>연차촉진 예외 구분</label><select id="mExempt"><option value="">자동 판정 (입사 1년 미만이면 신규입사자)</option><option value="연차수당지급">연차수당지급</option><option value="신규입사자">신규입사자</option><option value="해당없음">해당없음</option><option value="포함">포함 (자동 제외 무시하고 촉진 대상)</option></select></div>
    <div><label>올해 총 연차일수</label><input id="mTotal" type="number" step="0.5" value="15"></div>
    <div><label>이미 사용한 연차</label><input id="mUsed" type="number" step="0.5" value="0"></div>
   </div>
+  <p class="muted" id="empFormNote" style="margin:8px 0 0"></p>
   <p><button class="primary" onclick="saveEmployee()">직원 저장</button> <button onclick="clearEmployee()">새 직원 입력</button> <span id="empSaveMsg" style="font-weight:700"></span></p></div>
  </div>
 <div class="card tab-hidden" id="cardSettings" data-admin-tab="settings"><h2>설정</h2>
@@ -247,14 +376,71 @@ input,select,textarea{min-width:0}
   <div class="grid"><div><label>지금 비밀번호</label><input id="aPwCur" type="password"></div>
   <div><label>새 비밀번호</label><input id="aPwNew" type="password"></div></div>
   <p><button class="primary" onclick="changeAdminPw()">관리자 비밀번호 바꾸기</button> <span id="aPwMsg" style="font-weight:700"></span></p>
+  <h3>데이터 관리 · 전체 백업 / 복원</h3>
+  <p class="muted">직원 명부(지역·건물·입사일·재직/퇴사 포함), 연차 신청서, 연차촉진 고지서·직원 서명·예외 구분, 설정을 JSON 파일 하나로 내려받습니다. 관리자 비밀번호·기기 푸쉬 구독·로그인 세션은 보안상 넣지 않으며, 복원해도 현재 값이 유지됩니다.</p>
+  <p id="backupLast" class="muted" style="font-weight:700"></p>
+  <div class="row" style="margin:8px 0"><button class="primary" id="backupBtn" onclick="downloadBackup()">전체 백업 내려받기 (.json)</button></div>
+  <div style="background:#fff7ed;border:1px solid #fdba74;border-radius:12px;padding:12px;margin-top:10px">
+   <b>백업 파일로 복원</b>
+   <p class="muted" style="margin:4px 0">내려받았던 백업(.json)을 고르고 <b>복원 미리보기</b>로 직원 수·신청서 수·촉진 고지서 수를 먼저 확인한 뒤, 확인 체크를 하고 복원하세요. 복원하면 지금 데이터가 백업 시점으로 되돌아갑니다.</p>
+   <div class="row"><input id="restoreFile" type="file" accept=".json,application/json" style="width:auto;flex:1 1 220px;min-width:0">
+   <button class="small" onclick="previewRestore()">복원 미리보기</button></div>
+   <div id="restorePreview" style="display:none;margin-top:10px"></div>
+  </div>
+  <h3>업데이트 확인</h3>
+  <p class="muted">현재 버전 <b id="settingVer">v1.1.0</b> · 서버와 화면 버전이 다르면 캐시 없이 새로고침하고, GitHub <b>mycute81/VacationManager</b> 최신 릴리즈가 있으면 다운로드 링크를 알려 줍니다.</p>
+  <div class="row"><button class="small" id="updateBtn2" onclick="checkUpdate()">업데이트 확인</button><span id="updateResult" class="muted" style="font-weight:700"></span></div>
  </div>
 </section>
 </main>
+<div id="promoModal" class="modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="pmTitle">
+ <div class="modal-card">
+  <div class="modal-head"><h2 id="pmTitle">연차촉진 서류 작성</h2><button class="small" onclick="closePromoModal()" aria-label="닫기">✕ 닫기</button></div>
+  <div class="seg" role="group" aria-label="고지서 종류">
+   <button type="button" class="small on" id="pmStage1" onclick="setPromoStage('1')">1차 · 사용시기 지정 요청서</button>
+   <button type="button" class="small" id="pmStage2" onclick="setPromoStage('2')">2차 · 사용일 지정 통보서</button>
+  </div>
+  <h3>직원 정보 <span class="muted" style="font-weight:400;font-size:13px">(자동 입력 · 필요하면 고쳐서 저장)</span></h3>
+  <div class="grid">
+   <div><label>회사명</label><input id="pmCompany" readonly></div>
+   <div><label>성명</label><input id="pmName" readonly></div>
+   <div><label>지역</label><input id="pmRegion"></div>
+   <div><label>건물명</label><input id="pmBuilding"></div>
+   <div><label>직위</label><input id="pmPos"></div>
+   <div><label>입사일</label><input id="pmHire" type="date"></div>
+  </div>
+  <div class="bal" style="margin-top:8px"><span>발생연차 <b id="pmTotal">0</b>일</span><span>사용연차 <b id="pmUsed">0</b>일</span><span>잔여연차 <b id="pmRemain">0</b>일</span></div>
+  <div id="pmEmpInfo" class="pm-empbox"></div>
+  <h3 id="pmFormTitle">1차 · 사용시기 지정 요청서 작성</h3>
+  <div class="grid">
+   <div><label>통보일 (작성일)</label><input id="pmDate" type="date" onchange="pmDateChanged()"></div>
+   <div id="pmDeadlineWrap"><label>회신 기한 (기본: 통보일 + 10일)</label><input id="pmDeadline" type="date"></div>
+  </div>
+  <div id="pmN2Wrap" style="display:none">
+   <label>미사용 연차 사용 지정일 <span class="muted" style="font-weight:400">(잔여 <b id="pmRemain2">0</b>일 · 지정일은 통보일 이후)</span></label>
+   <div id="pmN2Rows"></div>
+   <div class="row" style="margin:4px 0 8px"><button type="button" class="small" onclick="addN2Row('',1)">+ 지정일 추가</button>
+    <button type="button" class="small" onclick="fillN2Remain()">잔여 연차만큼 자동 채우기</button>
+    <span id="pmN2Sum" class="muted" style="font-weight:700"></span></div>
+  </div>
+  <label>추가 안내 문구 (선택)</label><textarea id="pmNote" rows="2" placeholder="예: 부득이한 경우 부서장과 협의하여 변경할 수 있습니다."></textarea>
+  <p class="muted" style="font-size:13px">저장하면 고지서가 만들어지고, [저장 후 인쇄 / PDF]로 A4 1장 공문 양식을 바로 인쇄하거나 PDF로 저장할 수 있습니다.</p>
+  <p id="pmMsg" style="font-weight:700;margin:4px 0"></p>
+  <div class="row pm-actions">
+   <button class="primary" style="width:auto" onclick="savePromoNotice(false)">저장</button>
+   <button class="primary" style="width:auto;background:#0369a1;border-color:#0369a1" onclick="savePromoNotice(true)">저장 후 인쇄 / PDF</button>
+   <button class="small" onclick="closePromoModal()">닫기</button>
+  </div>
+ </div>
+</div>
+<div id="updateNote"></div>
 <div id="toast"></div>
 <script>
+var APP_VERSION = '1.1.0'; // worker.js의 APP_VERSION과 같게 유지
 var token = localStorage.getItem('vmToken') || '', role = localStorage.getItem('vmRole') || '';
 var isEmployee = localStorage.getItem('vmIsEmployee') === '1', viewMode = '';
 var adminData = null, calCursor = new Date(); calCursor.setDate(1);
+var mePromo = null, meName = '', meToday = '';
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function toast(m){var t=$('toast');t.textContent=m;t.style.display='block';setTimeout(function(){t.style.display='none'},4000)}
@@ -304,6 +490,8 @@ function loadMe(){
     $('myList').innerHTML=r.requests.length?reqTable(r.requests,false,true):'<p class="muted">신청 내역이 없습니다.</p>';
     var canc=r.requests.filter(function(x){return (x.status==='승인완료'||x.status==='대기')&&x.kind!=='휴가취소'});
     $('cancelPick').innerHTML=canc.length?canc.map(function(x){return '<option value="'+x.id+'">'+esc(x.start)+' ~ '+esc(x.end)+' · '+esc(x.kind)+' '+x.days+'일 ('+esc(x.status)+')</option>'}).join(''):'<option value="">취소할 휴가가 없습니다</option>';
+    mePromo = r.promotion || null; meName = e.name; meToday = r.today || todayStr();
+    renderEmpPromo();
   }).catch(function(e){toast(e.message)});
 }
 function syncEnd(){ if($('fStart').value) $('fEnd').value=$('fStart').value; }
@@ -382,6 +570,7 @@ function loadAdmin(){
     $('pushStatus').textContent=r.push.configured?
       '푸쉬알림 설정됨 · 등록 기기 '+r.push.devices+'대':
       '아래 버튼으로 이 기기를 등록하면 푸쉬알림이 옵니다 · 등록 기기 '+r.push.devices+'대';
+    if(r.version && r.version !== APP_VERSION){ $('verBadge').textContent = 'v'+APP_VERSION+' → v'+r.version; $('verBadge').style.background = '#ea580c'; }
     renderAdmin();
   }).catch(function(e){toast(e.message)});
 }
@@ -397,7 +586,7 @@ function renderAdmin(){
   $('pendingBadge').style.display=wait?'':'none';
   $('pendingBadge').textContent='결재 대기 '+wait+'건';
   if(!$('dayPick').value)$('dayPick').value=today;
-  renderDayList(); renderCal(); renderReqs(); renderLookup(); renderEmps();
+  renderDayList(); renderCal(); renderReqs(); renderLookup(); renderEmps(); renderBackupInfo(); loadPromo();
 }
 function moveMonth(n){calCursor.setMonth(calCursor.getMonth()+n);renderCal()}
 function renderCal(){
@@ -452,11 +641,11 @@ function reqExportRows(reqs){
     '반려사유':r.rejectReason||'','신청일':String(r.createdAt||'').slice(0,10),
     '결재일':String(r.decidedAt||'').slice(0,10)};});
 }
-function exportExcel(filename,rows){
+function exportExcel(filename,rows,sheetName){
   if(!rows.length){toast('내보낼 내용이 없습니다.');return}
   if(typeof XLSX!=='undefined'){
     var ws=XLSX.utils.json_to_sheet(rows),wb=XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb,ws,'휴가');
+    XLSX.utils.book_append_sheet(wb,ws,sheetName||'휴가');
     XLSX.writeFile(wb,filename);toast('엑셀 파일을 내려받았습니다.');return;
   }
   var cols=Object.keys(rows[0]);
@@ -562,18 +751,49 @@ function renderLookup(){
 }
 function renderEmps(){
   var q=$('empQ').value.trim(),year=new Date().getFullYear();
-  var emps=adminData.employees.filter(function(e){return !q||(e.name+e.user+e.company+e.dept).indexOf(q)>=0});
-  $('empCount').textContent='직원 '+adminData.employees.length+'명';
-  $('empList').innerHTML='<div class="table-wrap"><table><tr><th>아이디</th><th>성명</th><th>회사명</th><th>부서·직책</th><th>총/사용/남은</th><th></th></tr>'+
+  var sf=$('empStatusFilter')?$('empStatusFilter').value:'';
+  var all=adminData.employees;
+  var act=all.filter(function(e){return e.status!=='resigned'}).length, res=all.length-act;
+  var emps=all.filter(function(e){
+    if(sf==='active'&&e.status==='resigned')return false;
+    if(sf==='resigned'&&e.status!=='resigned')return false;
+    return !q||(e.name+e.user+e.company+e.dept+e.region+e.building+e.pos).indexOf(q)>=0});
+  $('empCount').textContent='재직 '+act+'명 · 퇴사 '+res+'명';
+  $('empList').innerHTML='<div class="table-wrap"><table><tr><th>아이디</th><th>성명</th><th>상태</th><th>회사명</th><th>지역·건물·직책</th><th>입사일</th><th>총/사용/남은</th><th></th></tr>'+
     emps.map(function(e){var b=balanceOf(e,year);
-      return '<tr><td>'+esc(e.user)+'</td><td><b>'+esc(e.name)+'</b>'+(e.isAdmin?' <span class="st st-승인완료">관리자·담당</span>':'')+'</td><td>'+esc(e.company)+'</td><td>'+esc(e.dept)+' '+esc(e.pos)+'</td>'+
+      var resigned=e.status==='resigned';
+      var exChip=(e.promoExempt&&e.promoExempt!=='포함')?' <span class="chip purple">'+esc(e.promoExempt)+'</span>':'';
+      var place=[e.region,e.building,(e.dept&&e.dept!==e.building)?e.dept:'',e.pos].filter(Boolean).join(' · ');
+      return '<tr'+(resigned?' style="background:#f8fafc;color:#64748b"':'')+'><td>'+esc(e.user)+'</td><td><b>'+esc(e.name)+'</b>'+(e.isAdmin?' <span class="st st-승인완료">관리자·담당</span>':'')+exChip+'</td>'+
+      '<td>'+(resigned?'<span class="chip gray">퇴사</span><br><span class="muted" style="font-size:12px">'+esc(e.resignDate||'')+'</span>':'<span class="chip green">재직</span>')+'</td>'+
+      '<td>'+esc(e.company)+'</td><td>'+esc(place)+'</td><td class="mono">'+esc(e.hireDate||'-')+'</td>'+
       '<td><input type="number" step="0.5" min="0" value="'+b.total+'" id="total-'+e.id+'" style="width:76px;padding:7px;min-height:40px" aria-label="총 연차일수"> / '+b.used+' / <b>'+b.remain+'</b>일 '+
       '<button class="small good" onclick="saveTotal(\''+e.id+'\')">연차 저장</button></td>'+
       '<td><button class="small" onclick="editEmployee(\''+e.id+'\')">수정</button> '+
       (e.isAdmin
         ? '<button class="small good" onclick="setEmployeeAdmin(\''+e.id+'\',false)">관리자 해제</button> '
         : '<button class="small" onclick="setEmployeeAdmin(\''+e.id+'\',true)">관리자로 지정</button> ')+
-      '<button class="small danger" onclick="deleteEmployee(\''+e.id+'\')">삭제</button></td></tr>'}).join('')+'</table>';
+      (resigned
+        ? '<button class="small good" onclick="restoreEmployee(\''+e.id+'\')">재직 복원</button>'
+        : '<button class="small danger" onclick="resignEmployee(\''+e.id+'\')">퇴사 처리</button>')+
+      '</td></tr>'}).join('')+'</table>';
+}
+function resignEmployee(id){
+  var e=adminData.employees.filter(function(x){return String(x.id)===String(id)})[0]; if(!e)return;
+  var d=prompt(e.name+'님 퇴사일을 입력해 주세요 (예: '+todayStr()+')', todayStr());
+  if(d===null)return; d=String(d).trim()||todayStr();
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){toast('퇴사일은 2026-12-31 같은 날짜 형식으로 넣어 주세요.');return}
+  if(!confirm(e.name+'님을 퇴사 처리할까요?\n퇴사일: '+d+'\n· 연차촉진 대상·통보 집계에서 자동 제외됩니다.\n· 과거 신청서와 촉진 이력은 그대로 보존됩니다.\n· 언제든 재직으로 복원할 수 있습니다.'))return;
+  api('setEmployeeStatus',{token:token,id:id,action:'resign',resignDate:d}).then(function(r){
+    toast(r.name+'님을 퇴사 처리했습니다. ('+r.resignDate+') 연차촉진 대상에서 제외됩니다.'); loadAdmin();
+  }).catch(function(err){toast(err.message)});
+}
+function restoreEmployee(id){
+  var e=adminData.employees.filter(function(x){return String(x.id)===String(id)})[0]; if(!e)return;
+  if(!confirm(e.name+'님을 재직 상태로 복원할까요? 퇴사 전 연차촉진 이력과 신청서는 그대로 이어집니다.'))return;
+  api('setEmployeeStatus',{token:token,id:id,action:'restore'}).then(function(r){
+    toast(r.name+'님을 재직으로 복원했습니다.'); loadAdmin();
+  }).catch(function(err){toast(err.message)});
 }
 function saveTotal(id){
   var e=adminData.employees.filter(function(x){return String(x.id)===String(id)})[0]; if(!e)return;
@@ -588,12 +808,17 @@ function editEmployee(id){
   var e=adminData.employees.filter(function(x){return String(x.id)===String(id)})[0]; if(!e)return;
   $('empId').value=e.id;$('mName').value=e.name;$('mUser').value=e.user;$('mPw').value='';
   $('mCompany').value=e.company;$('mDept').value=e.dept;$('mPos').value=e.pos;
+  $('mRegion').value=e.region||'';$('mBuilding').value=e.building||'';$('mHire').value=e.hireDate||'';$('mExempt').value=e.promoExempt||'';
   $('mTotal').value=e.total;$('mUsed').value=e.usedBase; goCard('empForm'); $('mTotal').focus();
+  if($('empFormNote')) $('empFormNote').textContent=e.status==='resigned'
+    ? '※ '+e.name+'님은 퇴사 처리됨('+(e.resignDate||'')+'). 재직 복원은 목록의 [재직 복원] 버튼을 누르세요.'
+    : '수정 중: '+e.name+' ('+e.user+')';
 }
-function clearEmployee(){['empId','mName','mUser','mPw','mCompany','mDept','mPos'].forEach(function(id){$(id).value=''});$('mTotal').value=15;$('mUsed').value=0}
+function clearEmployee(){['empId','mName','mUser','mPw','mCompany','mDept','mPos','mRegion','mBuilding','mHire'].forEach(function(id){$(id).value=''});$('mExempt').value='';$('mTotal').value=15;$('mUsed').value=0;if($('empFormNote'))$('empFormNote').textContent=''}
 function saveEmployee(){
   api('saveEmployee',{token:token,employee:{id:$('empId').value,name:$('mName').value.trim(),user:$('mUser').value.trim(),
     pw:$('mPw').value,company:$('mCompany').value.trim(),dept:$('mDept').value.trim(),pos:$('mPos').value.trim(),
+    region:$('mRegion').value.trim(),building:$('mBuilding').value.trim(),hireDate:$('mHire').value,promoExempt:$('mExempt').value,
     total:$('mTotal').value,usedBase:$('mUsed').value}}).then(function(r){toast('저장했습니다. 아이디: '+(r.user||''));$('empSaveMsg').textContent='저장했습니다.';clearEmployee();loadAdmin()})
     .catch(function(e){toast(e.message)});
 }
@@ -618,28 +843,60 @@ function importExcel(){
   $('impMsg').textContent='엑셀 읽는 중…';
   file.arrayBuffer().then(function(buf){
     var wb=XLSX.read(buf,{type:'array'});
-    var rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
-    var headIdx=-1,cols={};
+    // 시트가 여러 개면 명부 머리글(성명/근로자명)이 있는 시트를 찾는다 (예전 내보내기 파일은 시트명 '휴가')
+    var rows=null;
+    for(var si=0;si<wb.SheetNames.length&&!rows;si++){
+      var rr=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[si]],{header:1,defval:''});
+      if(rr.some(function(r){return r.some(function(h){var s=String(h).replace(/\s+/g,'');return s.indexOf('근로자명')>=0||s==='성명'})}))rows=rr;
+    }
+    if(!rows)rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
+    var headIdx=-1,cols={},subS=[];
     rows.forEach(function(r,i){
-      var joined=r.join('|');
-      if(headIdx<0&&joined.indexOf('근로자명')>=0){
+      var joined=r.join('|'), hs=r.map(function(h){return String(h).replace(/\s+/g,'')});
+      if(headIdx<0&&(joined.indexOf('근로자명')>=0||hs.indexOf('성명')>=0)){
         headIdx=i;
-        r.forEach(function(h,j){
-          var s=String(h).replace(/\s/g,'');
-          if(s.indexOf('근로자명')>=0)cols.name=j;
-          else if(s==='사업장')cols.company=j;
-          else if(s.indexOf('건물명')>=0||s.indexOf('부서')>=0)cols.dept=j;
-          else if(s.indexOf('직책')>=0)cols.pos=j;
-          else if(s.indexOf('총')>=0&&s.indexOf('발생연차')>=0)cols.total=j;
-          else if(s.indexOf('사용연차')>=0)cols.usedBase=j;
+        var next=(rows[i+1]||[]).map(function(h){return String(h).replace(/\s+/g,'')});
+        // 통보리스트처럼 머리글이 두 줄(예: '입사일자' 아래 년·월·일, '사용할' 아래 총일수)인 양식 감지
+        var twoRow=(next.indexOf('년')>=0&&next.indexOf('월')>=0&&next.indexOf('일')>=0)||next.indexOf('총일수')>=0||next.some(function(x){return /^\d{1,2}월$/.test(x)});
+        subS=twoRow?next:[];
+        hs.forEach(function(h0,j){
+          var s=h0+(twoRow?(next[j]||''):'');
+          if(s.indexOf('근로자명')>=0||h0==='성명')cols.name=j;
+          else if(s==='사업장'||s==='소속'||s.indexOf('회사')>=0)cols.company=j;
+          else if(s==='지역')cols.region=j;
+          else if(s.indexOf('건물명')>=0){cols.building=j;cols.dept=j;}
+          else if(s.indexOf('부서')>=0&&cols.dept===undefined)cols.dept=j;
+          else if(s.indexOf('직책')>=0||h0==='직위'||h0==='직급')cols.pos=j;
+          else if((s.indexOf('총')>=0&&s.indexOf('발생연차')>=0)||s.indexOf('총일수')>=0||s==='총연차')cols.total=j;
+          else if(s.indexOf('사용연차')>=0||s==='사용'||s==='사용일수')cols.usedBase=j;
+          else if(s.indexOf('입사일')>=0)cols.hire=j;
+          // '아이디'·'남은 일수' 칸은 받지 않는다 (아이디는 이름 규칙으로 유지, 남은 일수는 총−사용으로 자동 계산)
         });
       }
     });
-    if(headIdx<0||cols.name===undefined)throw new Error('근로자명 칸을 찾지 못했습니다. 연차 명부 양식인지 확인해 주세요.');
-    var employees=rows.slice(headIdx+1).filter(function(r){return String(r[cols.name]||'').trim()}).map(function(r){
-      return{name:String(r[cols.name]).trim(),company:String(r[cols.company]||'').trim(),
+    if(headIdx<0||cols.name===undefined)throw new Error('성명(근로자명) 칸을 찾지 못했습니다. 연차 명부·통보리스트 양식인지 확인해 주세요.');
+    if(subS.length)subS.forEach(function(s,j){if(s==='년')cols.hireY=j;else if(s==='월')cols.hireM=j;else if(s==='일')cols.hireD=j;});
+    var dataStart=subS.length?headIdx+2:headIdx+1;
+    var employees=rows.slice(dataStart).filter(function(r){return String(r[cols.name]||'').trim()}).map(function(r){
+      var emp={name:String(r[cols.name]).trim(),company:String(r[cols.company]||'').trim(),
         dept:String(r[cols.dept]||'').trim(),pos:String(r[cols.pos]||'').trim(),
         total:Number(r[cols.total])||0,usedBase:Number(r[cols.usedBase])||0};
+      if(cols.region!==undefined)emp.region=String(r[cols.region]||'').trim();
+      if(cols.building!==undefined)emp.building=String(r[cols.building]||'').trim();
+      if(cols.hireY!==undefined){
+        var yy=Number(r[cols.hireY]),mm=Number(r[cols.hireM]),dd=Number(r[cols.hireD]);
+        if(yy>1900&&mm>=1&&mm<=12&&dd>=1&&dd<=31)emp.hireDate=yy+'-'+('0'+mm).slice(-2)+'-'+('0'+dd).slice(-2);
+      }else if(cols.hire!==undefined){
+        var hv=String(r[cols.hire]||'').trim(),m=hv.match(/^(\d{4})[.\-\/년]?\s*(\d{1,2})[.\-\/월]?\s*(\d{1,2})/);
+        if(m)emp.hireDate=m[1]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[3]).slice(-2);
+      }
+      // '사용할 총일수' 칸에 숫자 대신 '연차수당지급' 같은 글이 있으면 예외 구분으로 등록
+      var tv=cols.total!==undefined?String(r[cols.total]||'').trim():'';
+      if(tv&&isNaN(Number(tv))){
+        emp.promoExempt=tv.indexOf('수당')>=0?'연차수당지급':(tv.indexOf('신규')>=0?'신규입사자':'해당없음');
+        emp.total=0;
+      }
+      return emp;
     });
     // 155명을 한 번에 보내면 서버 시간제한에 끊겨서 10명씩 나눠 보낸다.
     // 동명이인 이름1·이름2 규칙은 엑셀 전체 기준으로 유지되게 전체 이름 수를 함께 보낸다.
@@ -721,19 +978,556 @@ function testPush(){
   api('testPush',{token:token}).then(function(r){toast('알림 '+r.sent+'대 발송했습니다.')})
     .catch(function(e){toast(e.message)});
 }
+/* ===== 연차촉진 (관리자) ===== */
+var promoData=null, promoYear='', promoView='target', promoEditId=null, promoStage='1';
+function pad2(n){return ('0'+n).slice(-2)}
+function addDaysStr(ymd,n){var d=new Date(String(ymd)+'T00:00:00');if(isNaN(d))return '';d.setDate(d.getDate()+n);return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())}
+function fmtKr(ymd){var m=String(ymd||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?(m[1]+'년 '+Number(m[2])+'월 '+Number(m[3])+'일'):''}
+function fmtDotYmd(ymd){var m=String(ymd||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?(m[1]+'.'+Number(m[2])+'.'+Number(m[3])+'.'):''}
+function fmtTime(iso){if(!iso)return '';var d=new Date(iso);if(isNaN(d))return String(iso);return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())+' '+pad2(d.getHours())+':'+pad2(d.getMinutes())}
+function isExemptP(p){return !!p.exempt && p.exempt!=='포함'}
+function loadPromo(){
+  var y=promoYear||($('promoYear').value||'');
+  api('promotionData',{token:token,year:y}).then(function(r){
+    promoData=r; promoYear=r.year;
+    var ys=(r.years||[]).slice(); if(ys.indexOf(r.year)<0)ys.unshift(r.year);
+    $('promoYear').innerHTML=ys.map(function(v){return '<option'+(v===r.year?' selected':'')+'>'+esc(v)+'</option>'}).join('');
+    renderPromo(); renderPromoRegion();
+  }).catch(function(e){toast('연차촉진 데이터를 불러오지 못했습니다: '+e.message)});
+}
+function setPromoView(v){promoView=v;document.querySelectorAll('[data-promo-view]').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-promo-view')===v)});renderPromo()}
+function promoFiltered(view){
+  if(!promoData)return [];
+  var q=$('promoQ').value.trim(), reg=$('promoRegion').value, st=$('promoStatus').value;
+  return promoData.promotions.filter(function(p){
+    if(view==='target'){if(p.resigned||isExemptP(p)||!(p.remain>0))return false}
+    else if(view==='exempt'){if(p.resigned||!isExemptP(p))return false}
+    else if(view==='resigned'){if(!p.resigned)return false}
+    if(reg&&p.region!==reg)return false;
+    if(st&&p.listStatus!==st)return false;
+    if(q&&(p.name+p.user+p.company+p.building+p.region+p.pos+p.dept).indexOf(q)<0)return false;
+    return true;
+  });
+}
+function n1ChipHtml(p){
+  if(p.resigned||isExemptP(p))return '<span class="muted">-</span>';
+  if(!p.n1SavedAt)return '<span class="chip red">1차 미통보</span>';
+  if(p.planSubmittedAt)return '<span class="chip green">1차 확인·서명</span><br><span class="muted" style="font-size:12px">'+esc(p.n1Date)+' 통보</span>';
+  return '<span class="chip '+(p.n1Status==='기한경과'?'red':'amber')+'">'+(p.n1Status==='기한경과'?'기한경과':'통보완료')+'</span><br><span class="muted" style="font-size:12px">'+esc(p.n1Date)+' · 기한 '+esc(p.n1Deadline)+'</span>';
+}
+function n2ChipHtml(p){
+  if(p.resigned||isExemptP(p))return '<span class="muted">-</span>';
+  if(p.n2SavedAt)return '<span class="chip '+(p.ackSubmittedAt?'green':'amber')+'">'+(p.ackSubmittedAt?'2차 확인·서명':'2차 통보완료')+'</span><br><span class="muted" style="font-size:12px">'+esc(p.n2Date)+' · '+p.n2Days+'일 지정</span>';
+  if(p.secondTarget)return '<span class="chip blue">2차 대상</span><br><span class="muted" style="font-size:12px">'+esc(p.secondReason)+'</span>';
+  return '<span class="muted">해당없음</span>';
+}
+function promoListStatusChip(p){
+  var s=p.listStatus||'';
+  var cls=s.indexOf('확인완료')>=0?'green':s.indexOf('통보·')>=0?'amber':s.indexOf('예외')>=0?'purple':s==='퇴사'?'gray':s==='미통보'?'red':'gray';
+  return '<span class="chip '+cls+'">'+esc(s)+'</span>';
+}
+function renderPromo(){
+  if(!promoData)return;
+  var d=promoData.deadlines, s=promoData.summary;
+  var phaseCls=(d.phase==='expired')?'gray':((d.phase==='late'||d.phase==='first'||d.dLeft<=14)?'red':(d.phase==='between'?'orange':'green'));
+  $('promoBadge').innerHTML=
+    '<span class="pbadge '+phaseCls+'">📅 현재 단계: '+esc(d.phaseText)+(d.dLeft>=0?' · 연차 소멸 D-'+d.dLeft:' · 사용기간 종료')+'</span>'+
+    '<span class="pbadge orange">① 1차 촉구(사용시기 지정 요청): '+d.year+'. 7. 1 ~ 7. 10 <span style="font-weight:400">(만료 6개월 전 기준 10일 이내)</span></span>'+
+    '<span class="pbadge gray">② 2차 사용일 지정 통보: '+d.year+'. 10. 31까지 <span style="font-weight:400">(만료 2개월 전)</span></span>'+
+    '<span class="pbadge gray">연차 소멸일: '+d.expiry+'</span>';
+  var stats=[['촉진 대상',s.target],['1차 통보',s.n1Saved],['1차 확인·서명',s.n1Done],['2차 대상',s.secondTarget],['2차 통보',s.n2Saved],['2차 확인·서명',s.n2Done],['예외',s.exempt],['퇴사',s.resigned]];
+  $('promoStats').innerHTML=stats.map(function(x){return '<div class="pstat"><b>'+x[1]+'</b><span>'+x[0]+'</span></div>'}).join('');
+  var rSel=$('promoRegion'), cur=rSel.value;
+  rSel.innerHTML='<option value="">전체 지역</option>'+promoData.regions.map(function(r){return '<option'+(r===cur?' selected':'')+'>'+esc(r)+'</option>'}).join('');
+  var stSel=$('promoStatus'), curS=stSel.value;
+  var statuses=['미통보','1차 통보·확인대기','1차 확인완료','2차 통보·확인대기','2차 확인완료','예외(연차수당지급)','예외(신규입사자)','예외(해당없음)','퇴사'];
+  stSel.innerHTML='<option value="">전체 상태</option>'+statuses.map(function(v){return '<option'+(v===curS?' selected':'')+'>'+esc(v)+'</option>'}).join('');
+  var list=promoFiltered(promoView);
+  $('promoCount').textContent='표시 '+list.length+'명';
+  $('promoList').innerHTML=list.length?promoTableHtml(list):'<p class="muted">표시할 대상자가 없습니다. (잔여 연차가 있는 재직 직원이 자동으로 모입니다)</p>';
+}
+function promoTableHtml(list){
+  var rows=list.map(function(p){
+    var exOpts=[['','자동 판정'],['연차수당지급','연차수당지급'],['신규입사자','신규입사자'],['해당없음','해당없음'],['포함','촉진 대상 포함']].map(function(o){
+      return '<option value="'+o[0]+'"'+(p.exempt===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('');
+    return '<tr class="clickrow" onclick="openPromoModal(\''+p.id+'\')">'+
+      '<td><b>'+esc(p.name)+'</b><br><span class="muted" style="font-size:12px">'+esc(p.user)+'</span>'+(p.resigned?' <span class="chip gray">퇴사</span>':'')+'</td>'+
+      '<td class="wrap">'+esc(p.company)+'<br><span class="muted" style="font-size:12px">'+esc([p.region,p.building].filter(Boolean).join(' · ')||'-')+'</span></td>'+
+      '<td>'+esc(p.pos||'-')+'</td>'+
+      '<td class="mono">'+esc(p.hireDate||'-')+'</td>'+
+      '<td class="mono"><b>'+p.remain+'</b> / '+p.total+'<br><span class="muted" style="font-size:12px">사용 '+p.used+'</span></td>'+
+      '<td>'+n1ChipHtml(p)+'</td>'+
+      '<td>'+n2ChipHtml(p)+'</td>'+
+      '<td onclick="event.stopPropagation()"><select class="pm-exempt" aria-label="예외 구분" onchange="setPromoExempt(\''+p.id+'\',this.value)">'+exOpts+'</select>'+(p.exemptAuto?'<br><span class="chip amber" style="margin-top:3px">자동: 입사 1년 미만</span>':'')+'</td>'+
+      '<td onclick="event.stopPropagation()" style="white-space:nowrap">'+
+        '<button class="small" onclick="openPromoModal(\''+p.id+'\')">서류 작성·인쇄</button>'+
+        (p.notice1Url?' <button class="small" onclick="window.open(\''+p.notice1Url+'\',\'_blank\')">1차 고지서</button>':'')+
+        (p.notice2Url?' <button class="small" onclick="window.open(\''+p.notice2Url+'\',\'_blank\')">2차 통보서</button>':'')+
+      '</td></tr>';
+  }).join('');
+  return '<div class="table-wrap"><table class="promo-table"><tr><th>성명</th><th>소속 · 지역 · 건물</th><th>직위</th><th>입사일</th><th>남은 / 발생</th><th>1차</th><th>2차</th><th>예외 구분</th><th>서류</th></tr>'+rows+'</table></div>';
+}
+function setPromoExempt(id,val){
+  api('promotionSetExempt',{token:token,id:id,exempt:val,year:promoYear}).then(function(r){
+    promoData=r; promoYear=r.year; renderPromo(); renderPromoRegion();
+    toast(val?('예외 구분을 "'+val+'"(으)로 지정했습니다. 촉진 대상·집계에서 제외됩니다.'):'예외 구분을 자동 판정으로 되돌렸습니다.');
+  }).catch(function(e){toast(e.message); loadPromo()});
+}
+function findPromo(id){return ((promoData&&promoData.promotions)||[]).filter(function(p){return p.id===id})[0]||null}
+function promoEmpInfoHtml(p){
+  var h='<b>직원 제출 현황</b><br>1차: ';
+  if(p.planSubmittedAt){
+    h+='<span class="chip green">사용 예정일 제출·서명 완료</span> '+esc(fmtTime(p.planSubmittedAt))+'<br>예정일: '+esc((p.planDates||[]).map(function(d){return fmtDotYmd(d.date)+(d.days===0.5?'(반차)':'')}).join(', ')||'-')+' ('+p.planDays+'일)';
+    h+=p.planSignImg?(' <img class="sig-img" src="'+esc(p.planSignImg)+'" alt="1차 서명">'):(' · 확인자 '+esc(p.planName)+' ('+esc(p.planSign)+')');
+    if(p.planNote)h+='<br>메모: '+esc(p.planNote);
+  } else h+='<span class="muted">아직 제출 없음</span>';
+  h+='<br>2차: ';
+  if(p.ackSubmittedAt){
+    h+='<span class="chip green">수신 확인 완료</span> '+esc(fmtTime(p.ackSubmittedAt));
+    h+=p.ackSignImg?(' <img class="sig-img" src="'+esc(p.ackSignImg)+'" alt="2차 서명">'):(' · 확인자 '+esc(p.ackName)+' ('+esc(p.ackSign)+')');
+  } else h+='<span class="muted">아직 확인 전</span>';
+  return h;
+}
+function openPromoModal(id){
+  var p=findPromo(id); if(!p){toast('대상자를 찾을 수 없습니다.');return}
+  promoEditId=id;
+  promoStage=!p.n1SavedAt?'1':(p.n2SavedAt?'2':(p.secondTarget?'2':'1'));
+  $('pmTitle').textContent=p.name+'님 연차촉진 서류';
+  $('pmCompany').value=p.company;$('pmName').value=p.name;$('pmRegion').value=p.region||'';$('pmBuilding').value=p.building||'';$('pmPos').value=p.pos||'';$('pmHire').value=p.hireDate||'';
+  $('pmTotal').textContent=p.total;$('pmUsed').textContent=p.used;$('pmRemain').textContent=p.remain;$('pmRemain2').textContent=p.remain;
+  $('pmEmpInfo').innerHTML=promoEmpInfoHtml(p);
+  $('pmNote').value='';$('pmMsg').textContent='';
+  setPromoStage(promoStage,true);
+  applyStageValues(p);
+  $('promoModal').style.display='flex';
+  document.body.style.overflow='hidden';
+  try{$('promoModal').scrollTop=0}catch(e){}
+}
+function closePromoModal(){$('promoModal').style.display='none';document.body.style.overflow='';promoEditId=null}
+function setPromoStage(stage,skipLoad){
+  promoStage=stage==='2'?'2':'1';
+  $('pmStage1').classList.toggle('on',promoStage==='1');
+  $('pmStage2').classList.toggle('on',promoStage==='2');
+  $('pmDeadlineWrap').style.display=promoStage==='1'?'':'none';
+  $('pmN2Wrap').style.display=promoStage==='2'?'':'none';
+  $('pmFormTitle').textContent=promoStage==='1'?'1차 · 사용시기 지정 요청서(사용 촉구서) 작성':'2차 · 사용일 지정 통보서 작성';
+  if(skipLoad)return;
+  var p=findPromo(promoEditId); if(!p)return;
+  applyStageValues(p); $('pmMsg').textContent='';
+}
+function applyStageValues(p){
+  var t=todayStr();
+  if(promoStage==='1'){
+    $('pmDate').value=p.n1Date||t;
+    $('pmDeadline').value=p.n1Deadline||addDaysStr($('pmDate').value,10);
+    $('pmNote').value=p.n1Note||'';
+  }else{
+    $('pmDate').value=p.n2Date||t;
+    $('pmNote').value=p.n2Note||'';
+    $('pmN2Rows').innerHTML='';
+    var ds=p.n2Dates||[];
+    if(ds.length)ds.forEach(function(d){addN2Row(d.date,d.days)}); else addN2Row(addDaysStr(t,1),1);
+    updateN2Sum();
+  }
+}
+function pmDateChanged(){if(promoStage==='1'&&$('pmDate').value)$('pmDeadline').value=addDaysStr($('pmDate').value,10);if(promoStage==='2')updateN2Sum()}
+function addN2Row(date,days){
+  var wrap=document.createElement('div'); wrap.className='n2row';
+  wrap.innerHTML='<input type="date" class="n2-date" value="'+esc(date||'')+'" onchange="updateN2Sum()" aria-label="사용 지정일">'+
+    '<select class="n2-days" onchange="updateN2Sum()" aria-label="일수"><option value="1">연차 1일</option><option value="0.5">반차 0.5일</option></select>'+
+    '<button class="small danger" type="button" onclick="this.parentNode.remove();updateN2Sum()">삭제</button>';
+  $('pmN2Rows').appendChild(wrap);
+  wrap.querySelector('.n2-days').value=(Number(days)===0.5)?'0.5':'1';
+  updateN2Sum();
+}
+function collectN2Rows(){
+  var out=[]; document.querySelectorAll('#pmN2Rows .n2row').forEach(function(r){
+    var d=r.querySelector('.n2-date').value; if(d)out.push({date:d,days:Number(r.querySelector('.n2-days').value)||1});
+  });
+  out.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0});
+  return out;
+}
+function updateN2Sum(){
+  if(!$('pmN2Sum'))return;
+  var ds=collectN2Rows(), sum=ds.reduce(function(s,d){return s+d.days},0);
+  var rem=Number($('pmRemain2').textContent)||0;
+  $('pmN2Sum').textContent='지정일 '+ds.length+'개 · 합계 '+sum+'일 / 잔여 '+rem+'일'+(sum>rem?' (잔여보다 많음)':(sum<rem?' (남는 일수 '+Math.round((rem-sum)*10)/10+'일)':' (잔여 전부 지정)'));
+}
+function fillN2Remain(){
+  var p=findPromo(promoEditId); if(!p)return;
+  var rem=Number(p.remain)||0; if(rem<=0){toast('잔여 연차가 없습니다.');return}
+  $('pmN2Rows').innerHTML='';
+  var d=addDaysStr($('pmDate').value||todayStr(),1), left=rem, guard=0;
+  while(left>0&&guard<150){
+    var wd=new Date(d+'T00:00:00').getDay();
+    if(wd!==0&&wd!==6){var take=Math.min(1,left);addN2Row(d,take);left=Math.round((left-take)*10)/10}
+    d=addDaysStr(d,1);guard++;
+  }
+  updateN2Sum();
+}
+function savePromoNotice(doPrint){
+  var p=findPromo(promoEditId); if(!p)return;
+  var payload={token:token,id:p.id,stage:promoStage,date:$('pmDate').value,note:$('pmNote').value,
+    profile:{region:$('pmRegion').value.trim(),building:$('pmBuilding').value.trim(),pos:$('pmPos').value.trim(),hireDate:$('pmHire').value}};
+  if(promoStage==='1'){payload.deadline=$('pmDeadline').value}
+  else{payload.dates=collectN2Rows(); if(!payload.dates.length){$('pmMsg').textContent='사용 지정일을 하나 이상 추가해 주세요.';return}}
+  $('pmMsg').textContent='저장 중…';
+  var pw=doPrint?window.open('about:blank','_blank'):null;
+  api('promotionSave',payload).then(function(r){
+    return api('promotionData',{token:token,year:promoYear}).then(function(d){
+      promoData=d; promoYear=d.year; renderPromo(); renderPromoRegion();
+      var np=findPromo(p.id);
+      if(np){$('pmEmpInfo').innerHTML=promoEmpInfoHtml(np); applyStageValues(np)}
+      if(doPrint){$('pmMsg').textContent='저장하고 인쇄 화면을 열었습니다. (인쇄 창에서 PDF로 저장 가능)'; if(pw){try{pw.location=r.noticeUrl}catch(e){window.open(r.noticeUrl,'_blank')}} else window.open(r.noticeUrl,'_blank');}
+      else{$('pmMsg').textContent='저장했습니다.'; toast('연차촉진 서류를 저장했습니다.')}
+    });
+  }).catch(function(e){if(pw){try{pw.close()}catch(x){}} $('pmMsg').textContent=e.message; toast(e.message)});
+}
+function promoRegFiltered(){
+  if(!promoData)return [];
+  var reg=$('promoRegRegion').value, bld=$('promoRegBuilding').value, view=$('promoRegView').value;
+  return promoData.promotions.filter(function(p){
+    if(view==='target'&&(p.resigned||isExemptP(p)||!(p.remain>0)))return false;
+    if(view==='exempt'&&(p.resigned||!isExemptP(p)))return false;
+    if(view==='resigned'&&!p.resigned)return false;
+    if(reg&&p.region!==reg)return false;
+    if(bld&&p.building!==bld)return false;
+    return true;
+  });
+}
+function renderPromoRegion(){
+  if(!promoData)return;
+  var rSel=$('promoRegRegion'), cur=rSel.value;
+  rSel.innerHTML='<option value="">전체 지역</option>'+promoData.regions.map(function(r){return '<option'+(r===cur?' selected':'')+'>'+esc(r)+'</option>'}).join('');
+  var reg=rSel.value, bSel=$('promoRegBuilding'), curB=bSel.value;
+  var blds=promoData.buildings.filter(function(b){return !reg||promoData.promotions.some(function(p){return p.building===b&&p.region===reg})});
+  bSel.innerHTML='<option value="">전체 건물</option>'+blds.map(function(b){return '<option'+(b===curB?' selected':'')+'>'+esc(b)+'</option>'}).join('');
+  var list=promoRegFiltered(), groups={}, order=[];
+  list.forEach(function(p){var k=(p.region||'(지역 없음)')+'|'+(p.building||'(건물 없음)');if(!groups[k]){groups[k]=[];order.push(k)}groups[k].push(p)});
+  order.sort(function(a,b){return a.localeCompare(b,'ko',{numeric:true})});
+  $('promoRegCount').textContent=' — 총 '+list.length+'명 · '+order.length+'개 건물';
+  if(!list.length){$('promoRegionList').innerHTML='<p class="muted">표시할 직원이 없습니다.</p>';return}
+  $('promoRegionList').innerHTML=order.map(function(k){
+    var g=groups[k], parts=k.split('|');
+    return '<h3 class="reg-h">'+esc(parts[0])+' · '+esc(parts[1])+' <span class="muted">('+g.length+'명)</span></h3>'+
+      '<div class="table-wrap"><table class="promo-table"><tr><th>소속</th><th>지역</th><th>건물명</th><th>직위</th><th>성명</th><th>입사일</th><th>발생연차</th><th>사용연차</th><th>잔여연차</th><th>통보 확인(상태)</th><th>서명</th></tr>'+
+      g.map(function(p){
+        var sig='<span class="muted">-</span>';
+        if(p.ackSubmittedAt||p.planSubmittedAt){
+          var img=p.ackSignImg||p.planSignImg;
+          sig=(img?'<img class="sig-img" src="'+esc(img)+'" alt="서명">':'<span class="chip green">확인: '+esc((p.ackSubmittedAt?p.ackName:p.planName)||'')+'</span>')+'<br><span class="muted" style="font-size:11px">'+(p.ackSubmittedAt?'2차':'1차')+' '+esc(fmtTime(p.ackSubmittedAt||p.planSubmittedAt))+'</span>';
+        }
+        return '<tr class="clickrow" onclick="openPromoModal(\''+p.id+'\')"><td>'+esc(p.company)+'</td><td>'+esc(p.region)+'</td><td>'+esc(p.building)+'</td><td>'+esc(p.pos)+'</td><td><b>'+esc(p.name)+'</b></td><td class="mono">'+esc(p.hireDate||'-')+'</td><td class="mono">'+p.total+'</td><td class="mono">'+p.used+'</td><td class="mono"><b>'+p.remain+'</b></td><td>'+promoListStatusChip(p)+'</td><td>'+sig+'</td></tr>';
+      }).join('')+'</table></div>';
+  }).join('');
+}
+function promoRegionRows(){
+  return promoRegFiltered().map(function(p){
+    return {'소속':p.company,'지역':p.region,'건물명':p.building,'직위':p.pos,'성명':p.name,'입사일':p.hireDate,
+      '발생연차':p.total,'사용연차':p.used,'잔여연차':p.remain,
+      '1차 통보일':p.n1Date,'1차 회신기한':p.n1Deadline,'1차 사용예정일':(p.planDates||[]).map(function(d){return d.date+(d.days===0.5?'(반차)':'')}).join(', '),
+      '2차 통보일':p.n2Date,'2차 사용지정일':(p.n2Dates||[]).map(function(d){return d.date+(d.days===0.5?'(반차)':'')}).join(', '),
+      '통보 확인(상태)':p.listStatus,'예외 구분':p.exempt||'','서명':(p.ackSubmittedAt||p.planSubmittedAt)?((p.ackSignImg||p.planSignImg)?'서명완료':('확인: '+(p.ackName||p.planName||''))):''};
+  });
+}
+function exportPromoRegion(){exportExcel('연차사용지정통보리스트_'+promoYear+'_'+todayStr()+'.xlsx',promoRegionRows(),'연차촉진')}
+function printPromoRegion(){
+  var list=promoRegFiltered(); if(!list.length){toast('인쇄할 내용이 없습니다.');return}
+  var css='@page{size:A4 landscape;margin:8mm}body{font-family:"Gulim","굴림","Noto Sans KR","NanumGothic","Malgun Gothic","Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;color:#111;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}h1{font-size:19px;text-align:center;margin:0 0 4mm}h3{font-size:12.5px;margin:4mm 0 1.5mm}table{width:100%;border-collapse:collapse;font-size:10.5px}th,td{border:1px solid #333;padding:4px 5px;text-align:center;white-space:nowrap}th{background:#e8eef7}img{max-height:30px;max-width:80px}.muted{color:#555;font-weight:400}.chip{border-radius:999px;padding:1px 6px;font-weight:700}';
+  var body=$('promoRegionList').innerHTML.replace(/clickrow/g,'').replace(/table-wrap/g,'');
+  var w=window.open('','_blank'); if(!w){toast('팝업이 차단되었습니다. 브라우저의 팝업을 허용해 주세요.');return}
+  w.document.write('<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>연차사용지정통보리스트</title><style>'+css+'</style></head><body><h1>연차유급휴가 사용시기 지정 통보 리스트 ('+esc(promoYear)+')</h1>'+body+'<p style="font-size:10px;text-align:right;margin-top:4mm">출력일: '+todayStr()+'</p></body></html>');
+  w.document.close(); w.focus(); setTimeout(function(){try{w.print()}catch(e){}},300);
+}
+
+/* ===== 직원 화면: 연차촉진 고지서 확인·서명 ===== */
+function n2DatesHtml(list){return (list||[]).map(function(d){return esc(fmtKr(d.date))+(d.days===0.5?' (반차 0.5일)':'')}).join(', ')}
+function planRowHtml(date,days){
+  return '<div class="planrow"><input type="date" class="plan-date" value="'+esc(date||'')+'" min="'+esc((mePromo&&mePromo.n1Date)||'')+'" onchange="updatePlanSum()" aria-label="사용 예정일">'+
+    '<select class="plan-days" onchange="updatePlanSum()" aria-label="일수"><option value="1"'+(Number(days)===0.5?'':' selected')+'>연차 1일</option><option value="0.5"'+(Number(days)===0.5?' selected':'')+'>반차 0.5일</option></select>'+
+    '<button type="button" class="small danger" onclick="this.parentNode.remove();updatePlanSum()">삭제</button></div>';
+}
+function addPlanRow(){var d=$('promoPlanRows');if(!d)return;var tmp=document.createElement('div');tmp.innerHTML=planRowHtml('',1);d.appendChild(tmp.firstChild);updatePlanSum()}
+function updatePlanSum(){var el=$('planSum');if(!el)return;var n=0,sum=0;document.querySelectorAll('#promoPlanRows .planrow').forEach(function(r){if(r.querySelector('.plan-date').value){n++;sum+=Number(r.querySelector('.plan-days').value)||1}});el.textContent='선택 '+n+'일 · 합계 '+sum+'일 / 잔여 '+((mePromo&&mePromo.remain)||0)+'일'}
+function planFormHtml(p){
+  var rows=(p.planDates||[]).length?p.planDates.map(function(d){return planRowHtml(d.date,d.days)}).join(''):planRowHtml('',1);
+  return '<div id="planForm" style="border-top:1px dashed #fdba74;margin-top:8px;padding-top:8px">'+
+    '<b>사용 예정일 제출</b>'+
+    '<div id="promoPlanRows" style="margin-top:6px">'+rows+'</div>'+
+    '<div class="row" style="margin:4px 0 6px"><button type="button" class="small" onclick="addPlanRow()">+ 날짜 추가</button><span class="muted" id="planSum" style="font-size:13px;font-weight:700"></span></div>'+
+    '<label style="margin:4px 0">메모 (선택)</label><input id="planNote" value="'+esc(p.planNote||'')+'" placeholder="예: 오전 반차 희망">'+
+    '<label style="margin:8px 0 4px">확인 서명 방법</label>'+
+    '<div class="seg" role="group" aria-label="서명 방법"><button type="button" class="small on" id="planSignModeSign" onclick="setSignMode(\'plan\',\'서명\')">✍️ 직접 서명</button><button type="button" class="small" id="planSignModeCheck" onclick="setSignMode(\'plan\',\'확인\')">✓ 확인 체크 + 이름</button></div>'+
+    '<div id="planPadWrap" style="margin-top:6px"><canvas id="signPlan" class="signpad" data-signed="0" aria-label="서명란"></canvas>'+
+      '<div class="row" style="margin-top:4px"><button type="button" class="small" onclick="clearSignPad(\'signPlan\')">서명 지우기</button><span class="muted" style="font-size:12px">손가락이나 마우스로 서명란에 서명해 주세요.</span></div></div>'+
+    '<div id="planChkWrap" style="display:none;margin-top:6px">'+
+      '<label class="checkline"><input type="checkbox" id="planChk"> <span>위 고지서 내용을 확인하였으며, 사용 예정일을 위와 같이 제출합니다.</span></label>'+
+      '<label style="margin:4px 0">확인자 성명</label><input id="planChkName" value="'+esc(meName||'')+'"></div>'+
+    '<p style="margin:8px 0 0"><button class="primary" type="button" onclick="submitPromoPlan()">사용 예정일 제출 · 확인 서명</button> <span id="planMsg" style="font-weight:700"></span></p>'+
+    '</div>';
+}
+function ackFormHtml(p){
+  return '<div id="ackForm" style="border-top:1px dashed #fda4af;margin-top:8px;padding-top:8px">'+
+    '<b>수신 확인 서명</b>'+
+    '<label style="margin:6px 0 4px">확인 서명 방법</label>'+
+    '<div class="seg" role="group" aria-label="서명 방법"><button type="button" class="small on" id="ackSignModeSign" onclick="setSignMode(\'ack\',\'서명\')">✍️ 직접 서명</button><button type="button" class="small" id="ackSignModeCheck" onclick="setSignMode(\'ack\',\'확인\')">✓ 확인 체크 + 이름</button></div>'+
+    '<div id="ackPadWrap" style="margin-top:6px"><canvas id="signAck" class="signpad" data-signed="0" aria-label="서명란"></canvas>'+
+      '<div class="row" style="margin-top:4px"><button type="button" class="small" onclick="clearSignPad(\'signAck\')">서명 지우기</button><span class="muted" style="font-size:12px">손가락이나 마우스로 서명해 주세요.</span></div></div>'+
+    '<div id="ackChkWrap" style="display:none;margin-top:6px">'+
+      '<label class="checkline"><input type="checkbox" id="ackChk"> <span>위 2차 사용시기 지정 통보 내용을 확인하였습니다.</span></label>'+
+      '<label style="margin:4px 0">확인자 성명</label><input id="ackChkName" value="'+esc(meName||'')+'"></div>'+
+    '<p style="margin:8px 0 0"><button class="primary" type="button" onclick="submitPromoAck()">수신 확인 제출</button> <span id="ackMsg" style="font-weight:700"></span></p></div>';
+}
+function setSignMode(which,mode){
+  var isSign=mode==='서명';
+  $(which==='plan'?'planSignModeSign':'ackSignModeSign').classList.toggle('on',isSign);
+  $(which==='plan'?'planSignModeCheck':'ackSignModeCheck').classList.toggle('on',!isSign);
+  $(which==='plan'?'planPadWrap':'ackPadWrap').style.display=isSign?'':'none';
+  $(which==='plan'?'planChkWrap':'ackChkWrap').style.display=isSign?'none':'';
+}
+function initSignPad(id){
+  var c=$(id); if(!c)return;
+  c.width=560; c.height=160; c.dataset.signed='0';
+  var ctx=c.getContext('2d'); ctx.lineWidth=3; ctx.lineCap='round'; ctx.lineJoin='round'; ctx.strokeStyle='#0c4a6e';
+  var drawing=false,last=null;
+  function pt(e){var r=c.getBoundingClientRect();return {x:(e.clientX-r.left)*c.width/Math.max(1,r.width),y:(e.clientY-r.top)*c.height/Math.max(1,r.height)}}
+  c.addEventListener('pointerdown',function(e){e.preventDefault();drawing=true;last=pt(e);try{c.setPointerCapture(e.pointerId)}catch(err){}});
+  c.addEventListener('pointermove',function(e){if(!drawing)return;var p=pt(e);ctx.beginPath();ctx.moveTo(last.x,last.y);ctx.lineTo(p.x,p.y);ctx.stroke();last=p;c.dataset.signed='1'});
+  c.addEventListener('pointerup',function(){drawing=false});
+  c.addEventListener('pointercancel',function(){drawing=false});
+  c.addEventListener('pointerleave',function(){drawing=false});
+}
+function clearSignPad(id){var c=$(id);if(!c)return;var ctx=c.getContext('2d');ctx.clearRect(0,0,c.width,c.height);c.dataset.signed='0'}
+function collectSign(which){
+  var signModeSign=$(which+'SignModeSign').classList.contains('on');
+  if(signModeSign){
+    var c=$(which==='plan'?'signPlan':'signAck');
+    if(!c||c.dataset.signed!=='1')return {error:'서명란에 서명을 그려 주세요. (또는 확인 체크+이름을 선택)'};
+    return {signType:'서명',signImg:c.toDataURL('image/png'),signName:meName||''};
+  }
+  if(!$(which+'Chk').checked)return {error:'확인 체크를 먼저 눌러 주세요.'};
+  var nm=$(which+'ChkName').value.trim(); if(!nm)return {error:'확인자 성명을 입력해 주세요.'};
+  return {signType:'확인',signName:nm};
+}
+function collectPlanRows(){
+  var out=[]; document.querySelectorAll('#promoPlanRows .planrow').forEach(function(r){
+    var d=r.querySelector('.plan-date').value; if(d)out.push({date:d,days:Number(r.querySelector('.plan-days').value)||1});
+  });
+  out.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0});
+  return out;
+}
+function togglePlanForm(show){var w=$('planFormWrap');if(!w)return;w.style.display=show?'':'none';if(show){updatePlanSum();try{w.scrollIntoView({behavior:'smooth',block:'nearest'})}catch(e){}}}
+function submitPromoPlan(){
+  var dates=collectPlanRows(); if(!dates.length){$('planMsg').textContent='사용 예정일을 하나 이상 넣어 주세요.';return}
+  if(dates.length>30){$('planMsg').textContent='사용 예정일은 30개까지 넣을 수 있습니다.';return}
+  var sg=collectSign('plan'); if(sg.error){$('planMsg').textContent=sg.error;return}
+  $('planMsg').textContent='제출 중…';
+  var payload={token:token,dates:dates,note:$('planNote').value,signType:sg.signType,signName:sg.signName||''};
+  if(sg.signImg)payload.signImg=sg.signImg;
+  api('promotionPlan',payload).then(function(){toast('사용 예정일과 서명을 제출했습니다.'); loadMe()})
+    .catch(function(e){$('planMsg').textContent=e.message});
+}
+function submitPromoAck(){
+  var sg=collectSign('ack'); if(sg.error){$('ackMsg').textContent=sg.error;return}
+  $('ackMsg').textContent='제출 중…';
+  var payload={token:token,signType:sg.signType,signName:sg.signName||''};
+  if(sg.signImg)payload.signImg=sg.signImg;
+  api('promotionAck',payload).then(function(){toast('2차 사용시기 지정 통보 수신 확인을 제출했습니다.'); loadMe()})
+    .catch(function(e){$('ackMsg').textContent=e.message});
+}
+function renderEmpPromo(){
+  var p=mePromo, card=$('empPromoCard');
+  if(!p||p.resigned||isExemptP(p)||(!p.n1SavedAt&&!p.n2SavedAt)){card.style.display='none';$('empPromoBody').innerHTML='';return}
+  card.style.display='';
+  var today=meToday||todayStr();
+  var h='';
+  if(p.n1SavedAt){
+    var late=!p.planSubmittedAt&&p.n1Deadline&&today>p.n1Deadline;
+    h+='<div class="promo-block '+(p.planSubmittedAt?'done':'')+'">'+
+      '<div class="row" style="justify-content:space-between"><b style="font-size:16px">1차 · 연차유급휴가 사용 촉구서</b>'+
+      '<span class="chip '+(p.planSubmittedAt?'green':(late?'red':'amber'))+'">'+(p.planSubmittedAt?'제출·서명 완료':(late?'회신 기한 경과':'사용 예정일 제출 대기'))+'</span></div>'+
+      '<div class="promo-kv"><b class="lbl">통보일</b><span>'+esc(fmtKr(p.n1Date))+'</span><b class="lbl">회신 기한</b><span><b>'+esc(fmtKr(p.n1Deadline))+'</b></span><b class="lbl">미사용 연차</b><span><b>'+p.remain+'일</b> <span class="muted">(발생 '+p.total+'일 · 사용 '+p.used+'일)</span></span></div>'+
+      '<p style="margin:0 0 6px;font-size:14px">「근로기준법」 제61조 제1항 제1호에 따라 위 미사용 연차유급휴가의 사용시기를 정하여 회신 기한까지 통보하여 주시기 바랍니다. 기한 내 통보하지 않으면 회사가 사용시기를 지정하여 통보할 수 있으며, 그 시기에도 사용하지 않으면 연차수당이 지급되지 않을 수 있습니다.</p>'+
+      (p.n1Note?'<p class="muted" style="white-space:pre-wrap;margin:0 0 6px">📌 '+esc(p.n1Note)+'</p>':'')+
+      '<div class="row" style="margin:6px 0"><button class="small" onclick="window.open(\''+p.notice1Url+'\',\'_blank\')">고지서 보기 / 인쇄</button></div>';
+    if(p.planSubmittedAt){
+      h+='<div class="promo-kv"><b class="lbl">제출한 예정일</b><span>'+esc((p.planDates||[]).map(function(d){return fmtKr(d.date)+(d.days===0.5?' (반차)':'')}).join(', '))+' <b>('+p.planDays+'일)</b></span>'+
+        (p.planNote?'<b class="lbl">메모</b><span>'+esc(p.planNote)+'</span>':'')+
+        '<b class="lbl">서명</b><span>'+(p.planSignImg?'<img class="sig-img" src="'+esc(p.planSignImg)+'" alt="내 서명">':'확인 체크 · '+esc(p.planName))+' <span class="muted" style="font-size:12px">'+esc(fmtTime(p.planSubmittedAt))+'</span></span></div>'+
+        '<button class="small" onclick="togglePlanForm(true)">사용 예정일 다시 제출</button>'+
+        '<div id="planFormWrap" style="display:none">'+planFormHtml(p)+'</div>';
+    } else {
+      h+=planFormHtml(p);
+    }
+    h+='</div>';
+  }
+  if(p.n2SavedAt){
+    h+='<div class="promo-block '+(p.ackSubmittedAt?'done':'')+'" style="'+(p.ackSubmittedAt?'':'background:#fff1f2;border-color:#fda4af')+'">'+
+      '<div class="row" style="justify-content:space-between"><b style="font-size:16px">2차 · 미사용 연차 사용시기 지정 통보서</b>'+
+      '<span class="chip '+(p.ackSubmittedAt?'green':'red')+'">'+(p.ackSubmittedAt?'수신 확인 완료':'수신 확인 서명 대기')+'</span></div>'+
+      '<div class="promo-kv"><b class="lbl">통보일</b><span>'+esc(fmtKr(p.n2Date))+'</span><b class="lbl">미사용 연차</b><span><b>'+p.remain+'일</b></span></div>'+
+      '<p style="margin:0 0 6px;font-size:14px">「근로기준법」 제61조 제1항 제2호에 따라 아래와 같이 미사용 연차유급휴가의 사용시기를 지정하여 통보하오니, 지정된 날짜에 연차휴가를 반드시 사용하시기 바랍니다. 지정된 날짜에 사용하지 않은 경우 연차휴가가 소멸되더라도 미사용 연차휴가에 대한 수당은 지급되지 않음을 알려드립니다.</p>'+
+      '<div class="promo-kv"><b class="lbl">지정일</b><span>'+n2DatesHtml(p.n2Dates)+' <b>('+p.n2Days+'일)</b></span></div>'+
+      (p.n2Note?'<p class="muted" style="white-space:pre-wrap;margin:0 0 6px">📌 '+esc(p.n2Note)+'</p>':'')+
+      '<div class="row" style="margin:6px 0"><button class="small" onclick="window.open(\''+p.notice2Url+'\',\'_blank\')">통보서 보기 / 인쇄</button></div>';
+    if(p.ackSubmittedAt){
+      h+='<div class="promo-kv"><b class="lbl">수신 확인</b><span>'+(p.ackSignImg?'<img class="sig-img" src="'+esc(p.ackSignImg)+'" alt="내 서명">':'확인 체크 · '+esc(p.ackName))+' <span class="muted" style="font-size:12px">'+esc(fmtTime(p.ackSubmittedAt))+'</span></span></div>';
+    } else {
+      h+=ackFormHtml(p);
+    }
+    h+='</div>';
+  }
+  $('empPromoBody').innerHTML=h;
+  if($('signPlan'))initSignPad('signPlan');
+  if($('signAck'))initSignPad('signAck');
+  updatePlanSum();
+}
+
+/* ===== 관리자 전체 백업 / 복원 ===== */
+var restoreBackupObj=null;
+function renderBackupInfo(){
+  var st=(adminData&&adminData.settings)||{};
+  if($('backupLast'))$('backupLast').textContent='마지막 백업: '+(st.lastBackupAt?fmtTime(st.lastBackupAt):'아직 없음')+(st.lastRestoreAt?' · 마지막 복원: '+fmtTime(st.lastRestoreAt):'');
+  if($('settingVer'))$('settingVer').textContent='v'+APP_VERSION;
+}
+function downloadBackup(){
+  if(!token){toast('로그인이 필요합니다.');return}
+  var btn=$('backupBtn'); if(btn){btn.disabled=true;btn.textContent='백업 만드는 중…'}
+  fetch('/api/admin/backup',{headers:{'Authorization':'Bearer '+token},cache:'no-store'}).then(function(r){
+    if(!r.ok)return r.json().catch(function(){return{}}).then(function(j){throw new Error(j.error||('서버 오류 '+r.status))});
+    var cd=r.headers.get('Content-Disposition')||'', m=cd.match(/filename="([^"]+)"/);
+    var name=m?m[1]:('vacation-backup-'+todayStr()+'.json');
+    return r.blob().then(function(b){return {blob:b,name:name}});
+  }).then(function(x){
+    var a=document.createElement('a'); a.href=URL.createObjectURL(x.blob); a.download=x.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){URL.revokeObjectURL(a.href)},2000);
+    toast('전체 백업 파일을 내려받았습니다: '+x.name);
+    loadAdmin();
+  }).catch(function(e){toast('백업 실패: '+e.message)}).then(function(){if(btn){btn.disabled=false;btn.textContent='전체 백업 내려받기 (.json)'}});
+}
+function previewRestore(){
+  var f=$('restoreFile').files[0];
+  if(!f){toast('먼저 백업 파일(.json)을 골라 주세요.');return}
+  if(f.size>30*1024*1024){toast('백업 파일이 너무 큽니다 (30MB 이하).');return}
+  var box=$('restorePreview'); box.style.display=''; box.innerHTML='<p class="muted">백업 파일을 확인하는 중…</p>';
+  restoreBackupObj=null;
+  f.text().then(function(txt){
+    var obj; try{obj=JSON.parse(txt)}catch(e){throw new Error('JSON 파일이 아니라서 읽을 수 없습니다. VacationManager 백업 파일(.json)인지 확인해 주세요.')}
+    return api('admin/restore',{token:token,mode:'preview',backup:obj}).then(function(r){restoreBackupObj=obj;return r});
+  }).then(function(r){
+    var p=r.preview;
+    box.innerHTML='<b>복원 미리보기 — 아래 내용을 확인해 주세요</b>'+
+      '<div class="restore-grid">'+
+      '<div><b>'+p.counts.employees+'명</b>직원 (재직 '+p.employees.active+' · 퇴사 '+p.employees.resigned+')</div>'+
+      '<div><b>'+p.counts.requests+'건</b>연차 신청서</div>'+
+      '<div><b>'+p.counts.promotions+'건</b>연차촉진 고지서</div>'+
+      '<div><b>'+p.counts.settings+'개</b>설정</div></div>'+
+      '<p class="muted" style="margin:4px 0">내보낸 시각: <b>'+esc(fmtTime(p.exportedAt)||'-')+'</b> · 형식 v'+esc(p.schemaVersion)+'</p>'+
+      '<p class="muted" style="margin:4px 0">지금 데이터: 직원 '+p.current.employees+'명 · 신청서 '+p.current.requests+'건 · 연차촉진 '+p.current.promotions+'건 → <b>백업 시점으로 되돌아갑니다.</b></p>'+
+      (p.warnings&&p.warnings.length?'<p style="color:#9a3412;font-weight:700">주의: '+p.warnings.map(esc).join(' / ')+'</p>':'')+
+      '<label class="checkline"><input type="checkbox" id="restoreConfirm"> <span>위 내용을 확인했으며, 현재 데이터가 이 백업 시점으로 되돌아가는 것에 동의합니다.</span></label>'+
+      '<button class="primary" id="restoreGo" style="width:auto" onclick="runRestore()">백업으로 복원 실행</button> <span id="restoreMsg" style="font-weight:700"></span>';
+  }).catch(function(e){
+    restoreBackupObj=null;
+    box.innerHTML='<p style="color:#991b1b;font-weight:700">복원할 수 없습니다: '+esc(e.message)+'</p><p class="muted">기존 데이터는 그대로 유지되었습니다. 다른 백업 파일을 골라 다시 시도해 주세요.</p>';
+  });
+}
+function runRestore(){
+  if(!restoreBackupObj){toast('먼저 백업 파일을 골라 미리보기를 해 주세요.');return}
+  if(!$('restoreConfirm').checked){$('restoreMsg').textContent='확인 체크를 먼저 눌러 주세요.';return}
+  if(!confirm('정말 백업 시점으로 복원할까요?\n지금 저장된 직원·신청서·연차촉진 데이터가 백업 내용으로 바뀝니다.'))return;
+  var btn=$('restoreGo'); if(btn)btn.disabled=true;
+  $('restoreMsg').textContent='복원 중…';
+  api('admin/restore',{token:token,mode:'confirm',confirm:true,backup:restoreBackupObj}).then(function(r){
+    toast('복원 완료: 직원 '+r.restored.employees+'명 · 신청서 '+r.restored.requests+'건 · 연차촉진 '+r.restored.promotions+'건');
+    restoreBackupObj=null; $('restorePreview').style.display='none'; if($('restoreFile'))$('restoreFile').value='';
+    loadAdmin();
+  }).catch(function(e){$('restoreMsg').textContent='복원 실패: '+e.message+' (기존 데이터는 유지됩니다)'; if(btn)btn.disabled=false});
+}
+
+/* ===== 업데이트 확인 ===== */
+function compareVer(a,b){
+  var pa=String(a||'').replace(/^v/i,'').split('.').map(function(x){return parseInt(x,10)||0}), pb=String(b||'').replace(/^v/i,'').split('.').map(function(x){return parseInt(x,10)||0});
+  for(var i=0;i<Math.max(pa.length,pb.length);i++){var x=pa[i]||0,y=pb[i]||0;if(x>y)return 1;if(x<y)return -1}
+  return 0;
+}
+function showUpdateNote(html){var n=$('updateNote'); if(!n)return; n.innerHTML=html+'<br><button class="small" onclick="$(&#39;updateNote&#39;).style.display=&#39;none&#39;">닫기</button>'; n.style.display='block'}
+function hardReload(){
+  try{toast('캐시를 지우고 새로 불러오는 중…')}catch(e){}
+  var done=false; function go(){if(done)return;done=true;try{location.replace(location.pathname+'?_v='+Date.now())}catch(e){location.reload()}}
+  try{
+    var jobs=[];
+    if(window.caches&&caches.keys)jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))}).catch(function(){}));
+    if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){try{return r.update()}catch(e){return null}}))}).catch(function(){}));
+    if(jobs.length)Promise.all(jobs).then(go); else go();
+    setTimeout(go,1800);
+  }catch(e){go()}
+}
+function checkUpdate(){
+  var res=$('updateResult'); if(res)res.textContent='확인 중…';
+  var ctl=(typeof AbortController!=='undefined')?new AbortController():null;
+  var timer=ctl?setTimeout(function(){try{ctl.abort()}catch(e){}},9000):null;
+  fetch('/api/version',{cache:'no-store',signal:ctl?ctl.signal:undefined}).then(function(r){
+    if(!r.ok)throw new Error('서버 응답 '+r.status);
+    return r.json();
+  }).then(function(v){
+    if(timer)clearTimeout(timer);
+    var serverV=String((v&&v.version)||'');
+    if(serverV&&serverV!==APP_VERSION){
+      if(res)res.textContent='새 버전 v'+serverV+'이 있습니다.';
+      showUpdateNote('🔄 <b>새 버전(v'+esc(serverV)+')</b>이 있습니다. 지금 화면은 v'+esc(APP_VERSION)+'입니다.<br>캐시 없이 새로고침하면 최신 화면으로 바뀝니다.<br><button class="small primary" style="width:auto;margin-top:8px" onclick="hardReload()">캐시 없이 새로고침</button>');
+      toast('새 버전이 있습니다. [캐시 없이 새로고침]을 눌러 주세요.');
+      return;
+    }
+    var gh=v&&v.github&&v.github.latest;
+    if(gh&&gh.tag){
+      if(compareVer(gh.tag,APP_VERSION)>0){
+        var links=(gh.assets||[]).map(function(a){return '<a href="'+esc(a.url)+'" target="_blank" rel="noopener">'+esc(a.name)+' 다운로드</a>'}).join(' · ');
+        if(res)res.textContent='GitHub 새 릴리즈 '+gh.tag+' 있음';
+        showUpdateNote('🆕 <b>GitHub 새 릴리즈 '+esc(gh.tag)+'</b>이 있습니다. (지금 버전 v'+esc(APP_VERSION)+')<br>'+(gh.url?'<a href="'+esc(gh.url)+'" target="_blank" rel="noopener">릴리즈 페이지 열기</a>':'')+(links?' · '+links:''));
+        toast('GitHub에 새 릴리즈 '+gh.tag+'이 있습니다.');
+      }else{
+        if(res)res.textContent='최신 버전입니다 (v'+APP_VERSION+')';
+        toast('최신 버전입니다 (v'+APP_VERSION+')');
+      }
+      return;
+    }
+    var why=(v&&v.github&&v.github.error)?' · GitHub 릴리즈 확인은 지금 할 수 없어 서버 버전만 확인했습니다':'';
+    if(res)res.textContent='최신 버전입니다 (v'+APP_VERSION+')'+why;
+    toast('최신 버전입니다 (v'+APP_VERSION+')'+why);
+  }).catch(function(e){
+    if(timer)clearTimeout(timer);
+    var msg='업데이트 확인에 실패했습니다. 네트워크 연결을 확인해 주세요. ('+((e&&e.message)||e)+')';
+    if(res)res.textContent=msg;
+    toast(msg);
+  });
+}
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&$('promoModal')&&$('promoModal').style.display!=='none')closePromoModal()});
+
 /* 미리보기용 가짜 데이터 (실제 배포에서는 사용되지 않음, 실명 없음) */
 function demoApi(action,p){
   return new Promise(function(resolve,reject){
     var today=todayStr();
-    var emps=[{id:'1',user:'김철수1',name:'김철수',company:'회사A',dept:'부서1',pos:'소장',total:17,usedBase:0,mustChange:true,isAdmin:true},
-              {id:'2',user:'김철수2',name:'김철수',company:'회사B',dept:'부서2',pos:'미화',total:16,usedBase:0,mustChange:false}];
+    var emps=[{id:'1',user:'김철수1',name:'김철수',company:'회사A',dept:'부서1',pos:'소장',total:17,usedBase:0,region:'정관',building:'가상빌딩',hireDate:'2020-01-01',promoExempt:'',resignDate:'',status:'active',mustChange:true,isAdmin:true},
+              {id:'2',user:'김철수2',name:'김철수',company:'회사B',dept:'부서2',pos:'미화',total:16,usedBase:0,region:'양산',building:'예시타워',hireDate:'2025-03-02',promoExempt:'',resignDate:'',status:'active',mustChange:false}];
     var reqs=[{id:'r1',empId:'1',user:'김철수1',name:'김철수',company:'회사A',dept:'부서1',pos:'소장',kind:'연차',etc:'',start:today,end:today,days:1,reason:'개인 사정',evidence:'',status:'승인완료',rejectReason:'',createdAt:today,pdfUrl:'#',attachmentUrl:''},
               {id:'r2',empId:'2',user:'김철수2',name:'김철수',company:'회사B',dept:'부서2',pos:'미화',kind:'반차',etc:'',start:today,end:today,days:0.5,reason:'병원',evidence:'',status:'대기',rejectReason:'',createdAt:today,pdfUrl:'#',attachmentUrl:''}];
     if(action==='login')resolve({token:'demo',role:p.user==='admin'?'admin':'employee',isEmployee:p.user!=='admin'});
-    else if(action==='me')resolve({role:'employee',employee:emps[0],balance:{total:17,used:1,remain:16,count:1},requests:reqs});
-    else if(action==='adminData')resolve({employees:emps,requests:reqs,settings:{approver1:'담당',company:''},push:{configured:false,devices:0}});
+    else if(action==='me')resolve({role:'employee',employee:emps[0],balance:{total:17,used:1,remain:16,count:1},requests:reqs,today:today,promotion:null});
+    else if(action==='adminData')resolve({employees:emps,requests:reqs,settings:{approver1:'담당',company:'',lastBackupAt:'',lastRestoreAt:''},push:{configured:false,devices:0},version:APP_VERSION});
+    else if(action==='promotionData'||action==='promotionSetExempt')resolve(demoPromoData());
     else resolve({ok:true,sent:0,added:0,updated:0});
   });
+}
+function demoPromoData(){
+  var today=todayStr(), y=today.slice(0,4);
+  return {ok:true,year:y,today:today,years:[y],deadlines:{year:Number(y),today:today,expiry:y+'-12-31',firstFrom:y+'-07-01',firstTo:y+'-07-10',secondBy:y+'-10-31',dLeft:4,phase:'late',phaseText:'2차 사용지정 통보 기한 경과 — 연차 소멸 임박'},
+    summary:{rows:2,target:1,exempt:1,resigned:0,n1Saved:0,n1Done:0,secondTarget:1,n2Saved:0,n2Done:0},
+    regions:['양산','정관'],buildings:['가상빌딩','예시타워'],
+    promotions:[
+      {id:'p1',year:y,empId:'1',user:'김철수1',name:'김철수',company:'회사A',dept:'부서1',pos:'소장',region:'정관',building:'가상빌딩',hireDate:'2020-01-01',total:17,used:1,remain:16,exempt:'',exemptAuto:false,exemptNote:'',resigned:false,empStatus:'active',resignDate:'',n1Date:'',n1Deadline:'',n1Note:'',n1SavedAt:'',planDates:[],planDays:0,planNote:'',planName:'',planSign:'',planSignImg:'',planSubmittedAt:'',n2Date:'',n2Dates:[],n2Days:0,n2Note:'',n2SavedAt:'',ackName:'',ackSign:'',ackSignImg:'',ackSubmittedAt:'',n1Status:'미통보',n2Status:'2차 대상',secondTarget:true,secondReason:'1차 미응답',listStatus:'미통보',notice1Url:'',notice2Url:''},
+      {id:'p2',year:y,empId:'2',user:'김철수2',name:'김철수',company:'회사B',dept:'부서2',pos:'미화',region:'양산',building:'예시타워',hireDate:'2025-03-02',total:16,used:0,remain:16,exempt:'신규입사자',exemptAuto:true,exemptNote:'',resigned:false,empStatus:'active',resignDate:'',n1Date:'',n1Deadline:'',n1Note:'',n1SavedAt:'',planDates:[],planDays:0,planNote:'',planName:'',planSign:'',planSignImg:'',planSubmittedAt:'',n2Date:'',n2Dates:[],n2Days:0,n2Note:'',n2SavedAt:'',ackName:'',ackSign:'',ackSignImg:'',ackSubmittedAt:'',n1Status:'-',n2Status:'-',secondTarget:false,secondReason:'',listStatus:'예외(신규입사자)',notice1Url:'',notice2Url:''}
+    ]};
 }
 if(token&&role)enter();
 </script></body></html>
