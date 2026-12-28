@@ -1,7 +1,7 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="app-version" content="1.1.0">
-<title>VacationManager 연차관리</title>
+<meta name="app-version" content="1.2.0">
+<title>VacationManager 근로자·연차관리</title>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <style>
 :root{--blue:#0369a1;--blue-d:#0c4a6e;--line:#bae6fd;--bg:#eef6fb;--accent:#ea580c}
@@ -55,7 +55,8 @@ th{background:#e7eff5;white-space:nowrap}.st{border-radius:999px;padding:3px 10p
  .emp-list{grid-column:2;grid-row:3;align-self:start}.emp-pw{grid-column:2;grid-row:4;align-self:start}
 }
 @media(min-width:1280px){
- #adminMain{display:grid;grid-template-columns:1fr;gap:16px;align-items:start}
+ #adminMain{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+ #adminMain>*{min-width:0}
  #adminMain .card{margin-bottom:0}
  .admin-nav,#cardSummary,#cardReqs,#cardLookup,#cardEmps,#cardPromo,#cardPromoRegion,#cardSettings{grid-column:1/-1}
  .cal .day{min-height:112px}
@@ -188,8 +189,64 @@ select.pm-exempt{width:auto;min-height:38px;padding:4px 8px;font-size:13px}
  .n2row input[type=date],.planrow input[type=date]{font-size:13.5px;padding:6px 4px}
  .n2row button,.planrow button{padding:8px 8px;font-size:13px}
 }
+/* ===== 프로그램 분리(홈 런처 · 근로자관리 · 연차관리) ===== */
+.prog-nav{background:#fff;border-color:#fff;color:var(--blue)}
+#homeMain{max-width:1180px;margin:0 auto}
+.home-hero{background:linear-gradient(135deg,#0369a1,#0284c7);color:#fff;border:0}
+.home-hero h2{font-size:26px;margin:0 0 6px;color:#fff}
+.home-hero p{margin:4px 0;color:#e0f2fe}
+.home-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}
+.home-card{display:block;text-align:left;background:#fff;border:2px solid var(--line);border-radius:20px;padding:26px 24px;min-height:230px;cursor:pointer;box-shadow:0 2px 10px rgba(12,74,110,.07);transition:transform .15s,border-color .15s,box-shadow .15s;color:var(--blue-d);width:100%}
+.home-card:hover{transform:translateY(-3px);border-color:var(--accent);box-shadow:0 10px 26px rgba(12,74,110,.16);background:#fff}
+.home-card .hc-ico{font-size:44px;line-height:1}
+.home-card h2{font-size:24px;margin:8px 0 8px}
+.home-card p{margin:0 0 14px;color:#334155;font-size:15px;line-height:1.6;font-weight:400}
+.home-card .hc-go{display:inline-block;background:var(--accent);color:#fff;border-radius:10px;padding:8px 16px;font-weight:800;font-size:16px}
+.home-card.leave .hc-go{background:var(--blue)}
+.emp-docs{grid-column:1/-1}
+@media(max-width:860px){.home-grid{grid-template-columns:1fr}.home-card{min-height:0}}
+/* 명부 엑셀 동기화 미리보기 */
+.sync-box-wrap{background:#f0f9ff;border:1px solid var(--line);border-radius:12px;padding:14px}
+.sync-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:8px;margin:10px 0}
+.sync-stat{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.sync-stat b{display:block;font-size:22px;line-height:1.2}
+.sync-stat.added b{color:#15803d}.sync-stat.changed b{color:#b45309}.sync-stat.resigned b{color:#b91c1c}.sync-stat.ambiguous b{color:#6d28d9}
+.diff-chip{display:inline-block;background:#fef3c7;border:1px solid #fcd34d;border-radius:6px;padding:1px 6px;font-size:12px;margin:1px 0;white-space:normal}
+.diff-chip s{color:#94a3b8}
+.sync-table td{white-space:normal}
+.sync-opt{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.sync-opt label{margin:0;font-weight:700;display:inline-flex;gap:6px;align-items:center}
+.sync-opt input[type=checkbox]{width:22px;height:22px;min-height:0}
+.sync-opt input[type=date]{width:auto;min-height:42px;padding:8px}
+.sync-note{background:#fff7ed;border:1px solid #fdba74;border-radius:10px;padding:8px 12px;font-size:13.5px;font-weight:700;color:#9a3412;margin:6px 0}
+.hist-table td,.hist-table th{font-size:13px}
+/* 근로계약서 */
+.ct-status{display:inline-block;border-radius:999px;padding:3px 10px;font-weight:700;font-size:13px;white-space:nowrap}
+.ct-done{background:#dcfce7;color:#166534}.ct-none{background:#fee2e2;color:#991b1b}
+.ct-rows .ct-row{display:grid;grid-template-columns:1fr 1.4fr .8fr .8fr 1fr 1fr 54px;gap:4px;margin-bottom:4px;align-items:center}
+.ct-rows .ct-row input{padding:6px 8px;min-height:40px;font-size:14px;width:100%}
+.ct-rows .ct-head{font-size:12px;font-weight:700;color:#475569}
+@media(max-width:700px){.ct-rows .ct-row{grid-template-columns:1fr 1fr;gap:6px}.ct-rows .ct-head{display:none}.ct-rows .ct-row button{grid-column:1/-1}}
+/* 10월 랜덤 지정 */
+.rand-dates{display:flex;flex-wrap:wrap;gap:4px}
+.rand-dates input[type=date]{width:auto;min-height:38px;padding:4px 6px;font-size:13px}
+.rand-dates .half{font-size:11px;font-weight:700;color:#9a3412;align-self:center}
+/* 노무수령거부통지서 */
+.ref-dates{display:flex;flex-wrap:wrap;gap:4px;max-width:340px;white-space:normal}
+.ref-chip{display:inline-block;border-radius:8px;padding:2px 7px;font-size:12px;font-weight:700;white-space:nowrap}
+.ref-ok{background:#dcfce7;color:#166534}.ref-miss{background:#fee2e2;color:#991b1b}
+.ref-now{outline:2px solid #ea580c}
+.mail-status{display:inline-flex;gap:6px;align-items:center;border-radius:10px;padding:8px 12px;font-weight:800;border:1px solid var(--line);font-size:14px}
+.mail-status.on{background:#dcfce7;border-color:#86efac;color:#166534}
+.mail-status.off{background:#fee2e2;border-color:#fca5a5;color:#991b1b}
+.mail-pre{white-space:pre-wrap;background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:13.5px;line-height:1.6;max-height:46vh;overflow:auto;word-break:break-word}
+.doc-link-list{display:flex;flex-direction:column;gap:8px}
+.doc-link-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#f0f9ff;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.promo-table td .rf-cb{width:22px;height:22px;min-height:0}
 </style></head><body>
-<header><h1>연차관리</h1><span class="sub">클라우드판</span><span class="ver" id="verBadge" title="현재 버전">v1.1.0</span><span style="flex:1"></span>
+<header><h1 id="appTitle">연차관리</h1><span class="sub">클라우드판</span><span class="ver" id="verBadge" title="현재 버전">v1.2.0</span><span style="flex:1"></span>
+<button class="small prog-nav" id="navHome" style="display:none" onclick="goProgram('home')" title="프로그램 선택 홈">🏠 홈</button>
+<button class="small prog-nav" id="navSwitch" style="display:none" onclick="switchProgram()" title="프로그램 전환">↔ 연차관리로</button>
 <button class="badge" id="pendingBadge" style="display:none;border:0;min-height:40px" onclick="goPending()" title="결재 대기 신청서 보기"></button>
 <button class="small" id="viewToggleBtn" style="display:none" onclick="toggleView()"></button>
 <button class="small" id="updateBtn" onclick="checkUpdate()" title="버전과 업데이트 확인">업데이트 확인</button>
@@ -203,6 +260,27 @@ select.pm-exempt{width:auto;min-height:38px;padding:4px 8px;font-size:13px}
  <p><button class="primary" onclick="login()">로그인</button> <span id="loginMsg" style="font-weight:700"></span></p>
 </section>
 
+<section id="homeMain" class="prog" style="display:none">
+ <div class="card home-hero"><h2>정혜경 님, 무엇을 하시겠어요?</h2>
+  <p>두 프로그램은 <b>같은 직원 명부(DB) 1개</b>를 함께 씁니다. 어느 쪽에서 명부 엑셀을 올려도 양쪽에 즉시 반영됩니다.</p></div>
+ <div class="home-grid">
+  <button type="button" class="home-card hr" id="homeGoHr" onclick="goProgram('hr')">
+   <span class="hc-ico">👥</span>
+   <h2>1. 근로자 관리 프로그램</h2>
+   <p>전체 명부 관리 · 입·퇴사 처리 · 건물/지역/직종/이메일/연락처/급여·근무조건 관리 · 명부 엑셀 일괄 동기화(미리보기→반영) · 근로계약서 자동 작성 · A4 인쇄/PDF</p>
+   <span class="hc-go">근로자 관리 열기 →</span>
+  </button>
+  <button type="button" class="home-card leave" id="homeGoLeave" onclick="goProgram('leave')">
+   <span class="hc-ico">🗓️</span>
+   <h2>2. 연차관리 프로그램</h2>
+   <p>연차계 제출·승인 · 사용일/사용갯수/잔여 관리 · 1·2차 연차촉진 · 10월 사용일 랜덤 지정 · 노무수령거부통지서 발행 · 이메일 발송 관리</p>
+   <span class="hc-go">연차관리 열기 →</span>
+  </button>
+ </div>
+ <div id="homeStats" class="promo-stats"></div>
+ <p class="muted" id="homeSyncNote"></p>
+</section>
+
 <section id="empMain" style="display:none">
  <div class="card emp-profile"><div class="row"><div><div class="big" id="empName"></div><div class="muted" id="empInfo"></div></div>
  <span style="flex:1"></span><div class="bal" id="empBal"></div></div></div>
@@ -210,6 +288,7 @@ select.pm-exempt{width:auto;min-height:38px;padding:4px 8px;font-size:13px}
   <p class="muted" style="margin-top:0">회사가 통보한 미사용 연차 사용 촉구서·사용일 지정 통보서를 확인하고, 사용 예정일 제출과 서명을 여기서 할 수 있습니다.</p>
   <div id="empPromoBody"></div>
  </div>
+ <div class="card emp-docs" id="empDocsCard" style="display:none"><h2>내 서류 (근로계약서 · 노무수령거부통지서)</h2><div id="empDocs" class="doc-link-list"></div></div>
  <div class="card emp-submit"><h2>연차계 제출</h2>
   <div class="grid submit-grid">
    <div class="kind-cell"><label>구분</label><input type="hidden" id="fKind" value="연차">
@@ -245,14 +324,97 @@ select.pm-exempt{width:auto;min-height:38px;padding:4px 8px;font-size:13px}
  </div>
 </section>
 
-<section id="adminMain" style="display:none">
+<section id="hrMain" class="prog" style="display:none">
+ <div class="row admin-nav" role="tablist" aria-label="근로자 관리 메뉴">
+  <button class="small on" role="tab" aria-selected="true" data-admin-tab-btn="emps" onclick="showAdminTab('emps')">직원 명부</button>
+  <button class="small" role="tab" aria-selected="false" data-admin-tab-btn="contracts" onclick="showAdminTab('contracts')">근로계약서</button>
+  <button class="small" role="tab" aria-selected="false" data-admin-tab-btn="sync" onclick="showAdminTab('sync')">명부 엑셀 동기화</button>
+  <button class="small" onclick="loadAdmin()">새로고침</button>
+  <span class="muted" style="font-size:13px">↔ 연차관리 프로그램과 같은 명부(DB)를 씁니다</span>
+ </div>
+ <div class="card tab-hidden" id="cardEmps" data-admin-tab="emps"><h2>직원 명부</h2>
+  <p class="muted">실제 근로자 명부 엑셀의 모든 항목(사업장·지역·건물명·직무·이름·연락처·입사일·근로시간·근무시간·급여·주소·이메일·퇴사일·기타사항)을 관리합니다. 직원을 <b>관리자로 지정</b>하면 그 직원은 자기 아이디로 로그인해도 관리자 화면에서 결재할 수 있고 담당 결재자로 설정됩니다. 알림은 그 직원이 자기 폰 앱에서 로그인한 뒤 [이 기기를 담당자 알림 기기로 등록]을 누르면 그 폰으로 갑니다.</p>
+  <div class="row"><b id="empCount"></b><input id="empQ" placeholder="이름·회사·지역·건물·부서·이메일 검색" style="width:240px" oninput="renderEmps()">
+  <select id="empStatusFilter" style="width:auto" onchange="renderEmps()" aria-label="재직 상태"><option value="">전체 (재직·퇴사)</option><option value="active">재직만</option><option value="resigned">퇴사만</option></select>
+  <select id="empMissing" style="width:auto" onchange="renderEmps()" aria-label="미입력 항목 필터">
+   <option value="">전체 항목</option>
+   <option value="email">이메일 없음</option>
+   <option value="phone">연락처 없음</option>
+   <option value="pay">급여 미입력</option>
+   <option value="addr">주소 없음</option>
+   <option value="birth">생년월일 없음</option>
+   <option value="hours">근무시간 미입력</option>
+   <option value="contract">계약서 미작성 (선택 연도)</option>
+  </select>
+  <button class="small" onclick="exportEmployeesTemplate()">엑셀 내보내기 (표준 확장 템플릿)</button></div>
+  <div id="empMissingBadges" class="promo-badge" role="group" aria-label="미입력 항목 바로가기"></div>
+  <p class="muted">퇴사자는 [퇴사 처리]로 재직 상태만 바꿔 기록을 보존합니다(연차촉진·통보 집계·신규 신청에서 자동 제외, 언제든 [재직 복원] 가능). 중도 입사자는 입사일을 넣으면 연차촉진 화면에서 입사 1년 미만이면 자동으로 <b>신규입사자</b>로 구분됩니다.</p>
+  <div id="empList" style="overflow:auto;max-height:560px;margin-top:10px"></div>
+  <div style="background:#e0f2fe;border-radius:12px;padding:14px 16px;margin-bottom:16px">
+   <b style="font-size:17px">명부 엑셀 일괄 동기화</b>
+   <p class="muted" style="margin:4px 0 8px">근로자 명부 엑셀(.xlsx)을 올리면 <b>신규 입사 · 정보 변경(어느 칸이 바뀌었는지 diff) · 퇴사 처리</b>를 미리보기로 먼저 확인한 뒤 공유 DB에 한 번에 반영해 <b>근로자 관리·연차관리 양쪽 프로그램에 즉시 반영</b>합니다. 구버전 8열 연차 명부(아이디·성명·회사명·부서·직책·총 연차·사용·남은 일수)도 호환됩니다. 🔒 보안상 주민번호 뒷자리는 저장하지 않고 생년월일만 자동 반영됩니다.</p>
+   <button class="primary" style="width:auto" onclick="showAdminTab('sync')">명부 엑셀 동기화 탭 열기</button>
+  </div>
+  <div id="empForm"><input type="hidden" id="empId">
+  <div class="grid">
+   <div><label>성명</label><input id="mName"></div><div><label>아이디 (비우면 성명 그대로, 동명이인 이름1·이름2)</label><input id="mUser" placeholder="예: 김철수1"></div>
+   <div><label>비밀번호 (새 직원은 비우면 1234, 수정 시 비우면 그대로)</label><input id="mPw"></div>
+   <div><label>회사명</label><input id="mCompany" list="companyList"><datalist id="companyList"><option value="(주)우진디엠씨"></option><option value="(주)우진디엠씨 경기지점"></option><option value="(주)강동비엠씨"></option><option value="강동비엠씨"></option><option value="선우종합관리"></option></datalist></div>
+   <div><label>부서 (건물명과 같으면 비워도 됨)</label><input id="mDept"></div><div><label>직책</label><input id="mPos"></div>
+   <div><label>지역</label><input id="mRegion" placeholder="예: 정관"></div><div><label>건물명</label><input id="mBuilding" placeholder="예: 하나빌딩"></div>
+   <div><label>입사일</label><input id="mHire" type="date"></div>
+   <div><label>연차촉진 예외 구분</label><select id="mExempt"><option value="">자동 판정 (입사 1년 미만이면 신규입사자)</option><option value="연차수당지급">연차수당지급</option><option value="신규입사자">신규입사자</option><option value="해당없음">해당없음</option><option value="포함">포함 (자동 제외 무시하고 촉진 대상)</option></select></div>
+   <div><label>올해 총 연차일수</label><input id="mTotal" type="number" step="0.5" value="15"></div>
+   <div><label>이미 사용한 연차 (기초)</label><input id="mUsed" type="number" step="0.5" value="0"></div>
+   <div><label>이메일 (연차 지정통보서·노무수령거부통지서 발송용)</label><input id="mEmail" type="email" placeholder="예: name@example.com"></div>
+   <div><label>연락처</label><input id="mPhone" placeholder="예: 010-0000-0000"></div>
+   <div><label>고용형태</label><input id="mWorkType" list="workTypeList" placeholder="예: 기간제 / 무기직 / 초단시간"><datalist id="workTypeList"><option value="기간제"></option><option value="무기직"></option><option value="초단시간"></option><option value="촉탁"></option></datalist></div>
+   <div><label>계약 시작일</label><input id="mContractStart" type="date"></div>
+   <div><label>계약 종료일</label><input id="mContractEnd" type="date"></div>
+   <div><label>근로시간 (예: 월 209시간 / 일 8시간)</label><input id="mWorkHoursLabel" placeholder="예: 월 209시간"></div>
+   <div><label>근무시간 (예: 평일 08:00~17:00)</label><input id="mWorkHours" placeholder="예: 평일 08:00~17:00"></div>
+   <div><label>근무요일</label><input id="mWorkDays" placeholder="예: 평일"></div>
+   <div><label>급여 (월 기본급)</label><input id="mBasePay" type="number" step="1000" value="0"></div>
+   <div><label>식대</label><input id="mMealPay" type="number" step="1000" value="0"></div>
+   <div><label>기타수당</label><input id="mOtherPay" type="number" step="1000" value="0"></div>
+   <div><label>급여지급일</label><input id="mPayDay" placeholder="예: 익월 5일"></div>
+   <div><label>주소 (계약서 기재용)</label><input id="mAddress"></div>
+   <div><label>생년월일 (계약서 기재용 — 주민번호 뒷자리는 저장하지 않음)</label><input id="mBirth" type="date"></div>
+   <div><label>기타사항 (비고)</label><input id="mMemo"></div>
+  </div>
+  <p class="muted" id="empFormNote" style="margin:8px 0 0"></p>
+  <p class="muted" style="margin:4px 0 0;font-size:13px">💡 수정할 때는 폼에 불러온 기존 값이 그대로 유지됩니다. 한두 칸만 고쳐 저장해도 나머지 칸은 바뀌지 않고, 비우고 저장한 칸만 지워집니다. 부족한 항목만 골라 채우려면 위의 <b>미입력 항목 필터</b>나 배지를 눌러 보세요.</p>
+  <p><button class="primary" onclick="saveEmployee()">직원 저장</button> <button onclick="clearEmployee()">새 직원 입력</button> <span id="empSaveMsg" style="font-weight:700"></span></p></div>
+ </div>
+
+ <div class="card tab-hidden" id="cardContracts" data-admin-tab="contracts">
+  <div class="row"><h2 style="margin:0">근로계약서 자동 작성 · 인쇄/PDF</h2><span style="flex:1"></span>
+   <label style="margin:0">연도</label><select id="ctYear" style="width:auto" onchange="ctYearChanged()" aria-label="계약서 연도"></select>
+   <select id="ctFilter" style="width:auto" onchange="renderContracts()" aria-label="계약서 상태 필터"><option value="">전체</option><option value="done">작성완료</option><option value="none">미작성</option></select>
+   <input id="ctQ" placeholder="성명·회사·건물 검색" style="width:180px" oninput="renderContracts()">
+  </div>
+  <p class="muted">직원 명부의 성명·회사명·근무지(건물)·직무·입사일·계약기간·근무시간·급여·연락처가 자동 입력됩니다. 양식은 우진디엠씨 실제 근로계약서 HWP(기간제·초단시간) 구조·조항에 맞춘 <b>기간제 / 무기직(정규직) / 초단시간</b> 3종입니다. 저장한 계약서는 로그인한 <b>관리자 또는 본인</b>만 인쇄·PDF 저장할 수 있습니다.</p>
+  <div id="ctSummary" class="promo-stats"></div>
+  <div id="ctList" style="overflow:auto;max-height:520px;margin-top:8px"></div>
+ </div>
+ <div class="card tab-hidden" id="cardSyncHr" data-admin-tab="sync">
+  <h2>명부 엑셀 일괄 동기화</h2>
+  <div id="syncBoxHr"></div>
+ </div>
+</section>
+
+
+<section id="adminMain" class="prog" style="display:none">
  <div class="row admin-nav" role="tablist" aria-label="관리자 메뉴">
   <button class="small on" role="tab" aria-selected="true" data-admin-tab-btn="day" onclick="showAdminTab('day')">오늘 휴가자</button>
   <button class="small" role="tab" aria-selected="false" data-admin-tab-btn="cal" onclick="showAdminTab('cal')">휴가 달력</button>
   <button class="small" role="tab" aria-selected="false" data-admin-tab-btn="reqs" onclick="showAdminTab('reqs')">신청 목록</button>
   <button class="small" role="tab" aria-selected="false" data-admin-tab-btn="lookup" onclick="showAdminTab('lookup')">휴가 조회</button>
   <button class="small" role="tab" aria-selected="false" data-admin-tab-btn="promo" onclick="showAdminTab('promo')">연차촉진</button>
-  <button class="small" role="tab" aria-selected="false" data-admin-tab-btn="emps" onclick="showAdminTab('emps')">직원 관리</button>
+  <button class="small" role="tab" aria-selected="false" data-admin-tab-btn="random" onclick="showAdminTab('random')">10월 랜덤 지정</button>
+  <button class="small" role="tab" aria-selected="false" data-admin-tab-btn="refusal" onclick="showAdminTab('refusal')">노무수령거부통지서</button>
+  <button class="small" role="tab" aria-selected="false" data-admin-tab-btn="mail" onclick="showAdminTab('mail')">이메일 발송</button>
+  <button class="small" role="tab" aria-selected="false" data-admin-tab-btn="sync" onclick="showAdminTab('sync')">명부 엑셀 동기화</button>
   <button class="small" role="tab" aria-selected="false" data-admin-tab-btn="settings" onclick="showAdminTab('settings')">설정</button>
   <button class="small" onclick="loadAdmin()">새로고침</button>
  </div>
@@ -332,40 +494,71 @@ select.pm-exempt{width:auto;min-height:38px;padding:4px 8px;font-size:13px}
   <div id="promoRegionList" style="overflow-x:auto"></div>
  </div>
 
- <div class="card tab-hidden" id="cardEmps" data-admin-tab="emps"><h2>직원 관리</h2>
-  <p class="muted">직원을 <b>관리자로 지정</b>하면 그 직원은 자기 아이디로 로그인해도 관리자 화면에서 결재할 수 있고 담당 결재자로 설정됩니다. 알림은 그 직원이 자기 폰 앱에서 로그인한 뒤 [이 기기를 담당자 알림 기기로 등록]을 누르면 그 폰으로 갑니다.</p>
-  <div class="row"><b id="empCount"></b><input id="empQ" placeholder="이름·회사·지역·건물·부서 검색" style="width:240px" oninput="renderEmps()">
-  <select id="empStatusFilter" style="width:auto" onchange="renderEmps()" aria-label="재직 상태"><option value="">전체 (재직·퇴사)</option><option value="active">재직만</option><option value="resigned">퇴사만</option></select>
-  <button class="small" onclick="exportEmps()">엑셀 내보내기</button></div>
-  <p class="muted">퇴사자는 [퇴사 처리]로 재직 상태만 바꿔 기록을 보존합니다(연차촉진·통보 집계·신규 신청에서 자동 제외, 언제든 [재직 복원] 가능). 중도 입사자는 입사일을 넣으면 연차촉진 화면에서 입사 1년 미만이면 자동으로 <b>신규입사자</b>로 구분됩니다.</p>
-  <div id="empList" style="overflow:auto;max-height:560px;margin-top:10px"></div>
-  <div style="background:#e0f2fe;border-radius:12px;padding:16px;margin-bottom:16px">
-   <b style="font-size:18px">엑셀 직원 명부 가져오기</b>
-   <p class="muted">연차 명부 엑셀(.xlsx)을 고르면 <b>클라우드 데이터베이스에만</b> 등록됩니다 (공개 저장소에 올라가지 않습니다).
-   사업장→회사명(짧은 표기는 풀네임으로 자동 변환: ㈜우진→(주)우진디엠씨, ㈜우진경기→(주)우진디엠씨 경기지점, ㈜강동→(주)강동비엠씨, 선우→선우종합관리), 건물명/부서→부서, 직책/업무→직책, 총 발생연차→총 연차.
-   아이디는 <b>한글 이름 그대로</b>이고, 동명이인은 <b>이름1, 이름2</b>로 자동 구분됩니다.
-   초기 비밀번호는 전부 <b>1234</b>이며 직원은 로그인 후 직접 바꿀 수 있습니다.
-   다시 가져오면 정보만 갱신되고 바꾼 비밀번호는 유지됩니다.</p>
-   <p class="muted">통보리스트 양식(소속·지역·건물명·직위·성명·입사일자·총일수)도 읽을 수 있으며 <b>지역·건물명·입사일·예외 구분</b>이 함께 등록됩니다. 새로 추가된 입사자는 자동 등록되고, 퇴사 처리한 직원은 명부에 다시 나타나도 퇴사 상태와 이력이 그대로 보존됩니다.</p>
-   <div class="row"><input id="impFile" type="file" accept=".xlsx" style="width:auto;flex:1">
-   <button class="primary" onclick="importExcel()">명부 가져오기</button></div>
-   <p id="impMsg" style="font-weight:700"></p>
+ <div class="card tab-hidden" id="cardRandom" data-admin-tab="random">
+  <div class="row"><h2 style="margin:0">10월(2차) 사용일 랜덤 자동 지정</h2><span style="flex:1"></span>
+   <label style="margin:0">기준 연도</label><select id="rndYear" style="width:auto;min-height:44px" onchange="rndYearChanged()" aria-label="기준 연도"></select>
   </div>
-  <div id="empForm"><input type="hidden" id="empId">
+  <p class="muted">잔여 연차가 1일 이상인 <b>미제출·촉진 대상</b> 직원(퇴사자·예외자·2차 수신확인 완료자 제외)에게 잔여 일수만큼 <b>평일을 겹치지 않게 랜덤 배정</b>합니다. 먼저 미리보기로 확인하고, 날짜를 직접 고친 뒤 <b>[확정 저장]</b>을 누르면 2차 사용일 지정 통보서에 저장됩니다.</p>
   <div class="grid">
-   <div><label>성명</label><input id="mName"></div><div><label>아이디 (비우면 성명 그대로, 동명이인 이름1·이름2)</label><input id="mUser" placeholder="예: 김철수1"></div>
-   <div><label>비밀번호 (새 직원은 비우면 1234, 수정 시 비우면 그대로)</label><input id="mPw"></div>
-   <div><label>회사명</label><input id="mCompany" list="companyList"><datalist id="companyList"><option value="(주)우진디엠씨"></option><option value="(주)우진디엠씨 경기지점"></option><option value="(주)강동비엠씨"></option><option value="강동비엠씨"></option><option value="선우종합관리"></option></datalist></div>
-   <div><label>부서 (건물명과 같으면 비워도 됨)</label><input id="mDept"></div><div><label>직책</label><input id="mPos"></div>
-   <div><label>지역</label><input id="mRegion" placeholder="예: 정관"></div><div><label>건물명</label><input id="mBuilding" placeholder="예: 하나빌딩"></div>
-   <div><label>입사일</label><input id="mHire" type="date"></div>
-   <div><label>연차촉진 예외 구분</label><select id="mExempt"><option value="">자동 판정 (입사 1년 미만이면 신규입사자)</option><option value="연차수당지급">연차수당지급</option><option value="신규입사자">신규입사자</option><option value="해당없음">해당없음</option><option value="포함">포함 (자동 제외 무시하고 촉진 대상)</option></select></div>
-   <div><label>올해 총 연차일수</label><input id="mTotal" type="number" step="0.5" value="15"></div>
-   <div><label>이미 사용한 연차</label><input id="mUsed" type="number" step="0.5" value="0"></div>
+   <div><label>지정 기간 시작일</label><input id="rndStart" type="date"></div>
+   <div><label>지정 기간 종료일</label><input id="rndEnd" type="date"></div>
   </div>
-  <p class="muted" id="empFormNote" style="margin:8px 0 0"></p>
-  <p><button class="primary" onclick="saveEmployee()">직원 저장</button> <button onclick="clearEmployee()">새 직원 입력</button> <span id="empSaveMsg" style="font-weight:700"></span></p></div>
+  <div class="sync-opt" style="margin-top:10px"><label><input type="checkbox" id="rndNoWeekend" checked> 주말(토·일) 제외</label></div>
+  <label>제외할 공휴일 (한 줄에 하나, YYYY-MM-DD 이름 — 날짜만 읽습니다)</label>
+  <textarea id="rndHolidays" rows="4" placeholder="2027-10-03 개천절&#10;2027-10-09 한글날&#10;2027-12-25 성탄절"></textarea>
+  <div class="row" style="margin-top:8px"><button class="primary" style="width:auto" onclick="loadRandomPreview()">랜덤 배정 미리보기</button>
+   <button class="small" onclick="loadRandomPreview()">다시 뽑기</button>
+   <button class="small good" id="rndCommitBtn" style="display:none" onclick="commitRandomAssign()">확정 저장</button>
+   <span id="rndMsg" style="font-weight:700"></span></div>
+  <div id="rndSummary" style="margin-top:8px"></div>
+  <div id="rndList" style="overflow-x:auto;margin-top:8px"></div>
  </div>
+
+ <div class="card tab-hidden" id="cardRefusal" data-admin-tab="refusal">
+  <div class="row"><h2 style="margin:0">노무수령거부통지서(근로거부촉구서)</h2><span style="flex:1"></span>
+   <label style="margin:0">대상 연도</label><select id="rfYear" style="width:auto;min-height:44px" onchange="loadRefusal()" aria-label="대상 연도"></select>
+   <button class="small" onclick="loadRefusal()">새로고침</button></div>
+  <p class="muted">2차 사용일 지정 통보서의 지정일마다 <b>연차계(승인/신청)</b>가 있는지 자동 대조해, 연차계가 없는 지정일은 <b>미제출</b>로 표시합니다. 미제출 직원에게 <b>[노무수령거부통지서 발행]</b>으로 근로기준법 제61조 취지의 A4 1장 통지서(인쇄/PDF·QR 접속 안내 포함)를 만들 수 있습니다.</p>
+  <div id="rfBadges" class="promo-badge"></div>
+  <div id="rfStats" class="promo-stats"></div>
+  <div class="row" style="margin-top:6px">
+   <div class="seg" role="group" aria-label="거부통지서 보기">
+    <button type="button" class="small on" data-rf-view="all" onclick="setRefusalView('all')">전체</button>
+    <button type="button" class="small" data-rf-view="today" onclick="setRefusalView('today')">오늘/임박 대상</button>
+    <button type="button" class="small" data-rf-view="missing" onclick="setRefusalView('missing')">미제출</button>
+    <button type="button" class="small" data-rf-view="issued" onclick="setRefusalView('issued')">발행완료</button>
+    <button type="button" class="small" data-rf-view="sent" onclick="setRefusalView('sent')">발송완료</button>
+   </div>
+   <input id="rfQ" placeholder="성명·건물·회사 검색" style="width:170px" oninput="renderRefusal()">
+   <button class="small" onclick="issueRefusalBulk()">선택 일괄 발행</button>
+   <button class="small" onclick="sendRefusalBulk()">선택 일괄 이메일 발송</button>
+   <b id="rfCount" class="muted"></b>
+  </div>
+  <div id="rfMissingEmail" class="promo-badge"></div>
+  <div id="rfList" style="overflow-x:auto;margin-top:8px"></div>
+ </div>
+
+ <div class="card tab-hidden" id="cardMail" data-admin-tab="mail">
+  <div class="row"><h2 style="margin:0">이메일 발송 관리</h2><span style="flex:1"></span>
+   <span id="mailStatusBadge"></span></div>
+  <p class="muted">2차 사용일 지정 통보서와 노무수령거부통지서를 직원 이메일로 보냅니다. 발송에는 Cloudflare Worker 환경변수 <b>RESEND_API_KEY</b>가 필요하며, 키는 서버 환경변수에만 두고 화면·DB에는 저장하지 않습니다. 키가 없으면 <b>가짜 성공 없이</b> 미설정 안내와 함께 메일 제목·본문 복사 + 서류 인쇄/PDF 열기를 제공합니다.</p>
+  <div class="grid">
+   <div><label>발송 공급자</label><input value="Resend (resend.com)" readonly></div>
+   <div><label>발신자 주소 (MAIL_FROM — 예: 연차관리 &lt;noreply@도메인&gt;)</label><input id="mailFrom" placeholder="연차관리 <noreply@example.com>"></div>
+  </div>
+  <p class="muted" id="mailFromNote"></p>
+  <div class="row"><button class="primary" style="width:auto" onclick="saveMailConfig()">발신자 주소 저장</button><span id="mailCfgMsg" style="font-weight:700"></span></div>
+  <h3>발송할 서류</h3>
+  <p class="muted" style="margin-top:0">노무수령거부통지서(미제출)와 2차 사용일 지정 통보서를 모아 보여줍니다. 이메일이 없는 직원은 <b>이메일 누락</b> 배지로 표시하며 [근로자 관리에서 입력]으로 명부에 연결됩니다.</p>
+  <div id="mailTargets" style="overflow-x:auto"></div>
+  <h3>발송 로그</h3>
+  <div id="mailLogList" style="overflow-x:auto"></div>
+ </div>
+ <div class="card tab-hidden" id="cardSyncLeave" data-admin-tab="sync">
+  <h2>명부 엑셀 일괄 동기화</h2>
+  <div id="syncBoxLeave"></div>
+ </div>
+
 <div class="card tab-hidden" id="cardSettings" data-admin-tab="settings"><h2>설정</h2>
   <div class="grid">
    <div><label>결재 담당 이름</label><input id="sAp1"></div>
@@ -388,7 +581,7 @@ select.pm-exempt{width:auto;min-height:38px;padding:4px 8px;font-size:13px}
    <div id="restorePreview" style="display:none;margin-top:10px"></div>
   </div>
   <h3>업데이트 확인</h3>
-  <p class="muted">현재 버전 <b id="settingVer">v1.1.0</b> · 서버와 화면 버전이 다르면 캐시 없이 새로고침하고, GitHub <b>mycute81/VacationManager</b> 최신 릴리즈가 있으면 다운로드 링크를 알려 줍니다.</p>
+  <p class="muted">현재 버전 <b id="settingVer">v1.2.0</b> · 서버와 화면 버전이 다르면 캐시 없이 새로고침하고, GitHub <b>mycute81/VacationManager</b> 최신 릴리즈가 있으면 다운로드 링크를 알려 줍니다.</p>
   <div class="row"><button class="small" id="updateBtn2" onclick="checkUpdate()">업데이트 확인</button><span id="updateResult" class="muted" style="font-weight:700"></span></div>
  </div>
 </section>
@@ -433,10 +626,64 @@ select.pm-exempt{width:auto;min-height:38px;padding:4px 8px;font-size:13px}
   </div>
  </div>
 </div>
+<div id="contractModal" class="modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="ctTitle">
+ <div class="modal-card" style="width:min(1000px,100%)">
+  <div class="modal-head"><h2 id="ctTitle">근로계약서 작성</h2><button class="small" onclick="closeContractModal()" aria-label="닫기">✕ 닫기</button></div>
+  <input type="hidden" id="ctId"><input type="hidden" id="ctEmpId">
+  <div class="grid">
+   <div><label>직원</label><input id="ctWorker" readonly></div>
+   <div><label>계약서 양식</label><select id="ctTemplate" onchange="ctTemplateChanged()"><option value="fixed">기간제 근로계약서</option><option value="open">무기직(정규직) 근로계약서</option><option value="short">초단시간 근로계약서</option></select></div>
+   <div><label>귀속 연도</label><input id="ctFormYear" type="number" min="2000" max="2100"></div>
+   <div><label>사업체명 (사용자·갑)</label><input id="ctEmployerName"></div>
+   <div><label>대표자</label><input id="ctCeo"></div>
+   <div><label>사업장 주소</label><input id="ctEmployerAddr"></div>
+   <div><label>근로자 성명</label><input id="ctWorkerName"></div>
+   <div><label>생년월일</label><input id="ctBirth" type="date"></div>
+   <div><label>주민등록번호 (선택 — 서버에 저장하지 않음, 인쇄 화면에만 표시)</label><input id="ctRrn" placeholder="예: 810303-1****** (비워 두고 수기 기재해도 됩니다)" autocomplete="off"></div>
+   <div><label>근로자 주소</label><input id="ctWorkerAddr"></div>
+   <div><label>전화번호</label><input id="ctWorkerPhone"></div>
+   <div><label>계약 시작일</label><input id="ctStart" type="date"></div>
+   <div id="ctEndWrap"><label>계약 종료일</label><input id="ctEnd" type="date"></div>
+   <div><label>근무장소 (건물명)</label><input id="ctWorkplace"></div>
+   <div><label>급여지급일 (예: 익월 5일)</label><input id="ctPayDay"></div>
+   <div><label>작성일</label><input id="ctDate" type="date"></div>
+  </div>
+  <p class="muted" style="font-size:13px;margin:6px 0 0">🔒 보안상 주민등록번호는 <b>서버(DB)에 저장하지 않습니다</b>. 인쇄 직전에만 [저장 후 인쇄 / PDF] 화면에 표시되며, 인쇄 창을 닫으면 사라집니다. 비워 두면 계약서의 주민번호란에 '수기 기재'로 인쇄됩니다.</p>
+  <label>업무내용</label><textarea id="ctDuties" rows="2"></textarea>
+  <label>근무시간 · 임금 표</label>
+  <div class="ct-rows" id="ctRows">
+   <div class="ct-row ct-head"><span>요일</span><span>근무시간</span><span>휴게시간</span><span>일근무시간</span><span>시간당임금</span><span>급여</span><span></span></div>
+  </div>
+  <div class="row" style="margin:6px 0"><button type="button" class="small" onclick="addContractRow()">+ 근무행 추가</button>
+   <label style="margin:0">월 급여 합계</label><input id="ctTotalWage" style="width:150px" placeholder="예: 1,400,000">
+   <label style="margin:0">추가 메모(선택)</label><input id="ctNote" style="flex:1;min-width:140px"></div>
+  <p id="ctMsg" style="font-weight:700;margin:4px 0"></p>
+  <div class="row pm-actions">
+   <button class="primary" style="width:auto" onclick="saveContractDoc(false)">저장</button>
+   <button class="primary" style="width:auto;background:#0369a1;border-color:#0369a1" onclick="saveContractDoc(true)">저장 후 인쇄 / PDF</button>
+   <button class="small" onclick="closeContractModal()">닫기</button>
+  </div>
+ </div>
+</div>
+<div id="mailPreviewModal" class="modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="mpTitle">
+ <div class="modal-card" style="width:min(760px,100%)">
+  <div class="modal-head"><h2 id="mpTitle">메일 내용 미리보기 · 복사</h2><button class="small" onclick="closeMailPreview()" aria-label="닫기">✕ 닫기</button></div>
+  <p id="mpNote" class="muted" style="font-weight:700;color:#9a3412"></p>
+  <div class="grid"><div><label>받는 사람</label><input id="mpTo" readonly></div><div><label>제목</label><input id="mpSubject" readonly></div></div>
+  <label>본문 (복사해서 메일·문자로 보낼 수 있습니다)</label>
+  <div id="mpBody" class="mail-pre"></div>
+  <div class="row pm-actions">
+   <button class="small" onclick="copyMailField('mpSubject','제목')">제목 복사</button>
+   <button class="small" onclick="copyMailField('mpBody','본문')">본문 복사</button>
+   <button class="small primary" style="width:auto" onclick="openMailPrint()">서류 열기 · 인쇄/PDF</button>
+   <button class="small" onclick="closeMailPreview()">닫기</button>
+  </div>
+ </div>
+</div>
 <div id="updateNote"></div>
 <div id="toast"></div>
 <script>
-var APP_VERSION = '1.1.0'; // worker.js의 APP_VERSION과 같게 유지
+var APP_VERSION = '1.2.0'; // worker.js의 APP_VERSION과 같게 유지
 var token = localStorage.getItem('vmToken') || '', role = localStorage.getItem('vmRole') || '';
 var isEmployee = localStorage.getItem('vmIsEmployee') === '1', viewMode = '';
 var adminData = null, calCursor = new Date(); calCursor.setDate(1);
@@ -449,7 +696,7 @@ function api(action,payload){
   return fetch('/api/'+action,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',
     'Authorization':'Bearer '+(payload.token||token||'')},body:JSON.stringify(payload)})
     .then(function(r){return r.json().then(function(j){
-      if(!r.ok)throw new Error(j.error||'서버 오류'); return j;})})
+      if(!r.ok){var er=new Error(j.error||'서버 오류'); er.data=j; throw er;} return j;})})
     .catch(function(e){
       if(location.protocol==='file:')return demoApi(action,payload);
       throw e;});
@@ -473,20 +720,36 @@ function logout(){
 }
 function enter(){
   $('loginCard').style.display='none'; $('logoutBtn').style.display='';
-  // 인쇄·첨부 링크(/api/notice, /api/pdf, /api/attachment)는 로그인 때 심은 HttpOnly 쿠키로 연다.
+  // 인쇄·첨부 링크(/api/notice, /api/pdf, /api/attachment, /api/contract, /api/refusal)는 로그인 때 심은 HttpOnly 쿠키로 연다.
   // 이 기능 이전에 로그인해 둔 브라우저(토큰만 있음)도 화면을 열 때 쿠키를 다시 심는다.
   if(token) api('sessionCookie',{}).catch(function(){});
-  // 관리자로 지정된 직원은 관리자 화면으로 들어가고, 직원 화면으로 바꿔 볼 수 있다
-  viewMode = role==='admin' ? 'admin' : 'employee';
-  applyView();
+  if(role==='admin'){
+    // 관리자: 주소(/ · /hr · /leave)에 맞는 프로그램 화면으로 들어간다
+    viewMode='admin'; currentProg=pathProg(); applyView();
+  } else {
+    viewMode='employee'; applyView();
+  }
 }
 function applyView(){
-  $('adminMain').style.display = viewMode==='admin' ? '' : 'none';
+  var isAdmin = role==='admin' && viewMode==='admin';
+  $('adminMain').style.display = (isAdmin && currentProg==='leave') ? '' : 'none';
+  $('hrMain').style.display = (isAdmin && currentProg==='hr') ? '' : 'none';
+  $('homeMain').style.display = (isAdmin && currentProg==='home') ? '' : 'none';
   $('empMain').style.display = viewMode==='employee' ? '' : 'none';
   var dual = role==='admin' && isEmployee;
   $('viewToggleBtn').style.display = dual ? '' : 'none';
   $('viewToggleBtn').textContent = viewMode==='admin' ? '직원 화면으로' : '관리자 화면으로';
-  if(viewMode==='admin') loadAdmin(); else loadMe();
+  var showNav = isAdmin;
+  $('navHome').style.display = showNav ? '' : 'none';
+  $('navSwitch').style.display = (showNav && currentProg!=='home') ? '' : 'none';
+  if(isAdmin){
+    $('appTitle').textContent = currentProg==='hr' ? '근로자 관리' : (currentProg==='leave' ? '연차관리' : 'VacationManager');
+    $('navSwitch').textContent = currentProg==='hr' ? '↔ 연차관리로' : '↔ 근로자관리로';
+  } else { $('appTitle').textContent='연차관리'; }
+  if(viewMode==='employee'){ loadMe(); return; }
+  if(currentProg==='hr') showAdminTab(hrTab);
+  else if(currentProg==='leave') showAdminTab(leaveTab);
+  loadAdmin();
 }
 function toggleView(){ viewMode = viewMode==='admin' ? 'employee' : 'admin'; applyView(); }
 function loadMe(){
@@ -501,7 +764,7 @@ function loadMe(){
     var canc=r.requests.filter(function(x){return (x.status==='승인완료'||x.status==='대기')&&x.kind!=='휴가취소'});
     $('cancelPick').innerHTML=canc.length?canc.map(function(x){return '<option value="'+x.id+'">'+esc(x.start)+' ~ '+esc(x.end)+' · '+esc(x.kind)+' '+x.days+'일 ('+esc(x.status)+')</option>'}).join(''):'<option value="">취소할 휴가가 없습니다</option>';
     mePromo = r.promotion || null; meName = e.name; meToday = r.today || todayStr();
-    renderEmpPromo();
+    renderEmpPromo(); renderEmpDocs(r);
   }).catch(function(e){toast(e.message)});
 }
 function syncEnd(){ if($('fStart').value) $('fEnd').value=$('fStart').value; }
@@ -557,11 +820,22 @@ function changeAdminPw(){
     .catch(function(e){$('aPwMsg').textContent=e.message});
 }
 function showAdminTab(tab){
-  document.querySelectorAll('[data-admin-tab]').forEach(function(el){
+  if(currentProg==='hr') hrTab=tab; else if(currentProg==='leave') leaveTab=tab;
+  var root = currentProg==='hr' ? $('hrMain') : (currentProg==='leave' ? $('adminMain') : document);
+  if(!root) root=document;
+  root.querySelectorAll('[data-admin-tab]').forEach(function(el){
     el.classList.toggle('tab-hidden',el.getAttribute('data-admin-tab')!==tab);});
-  document.querySelectorAll('[data-admin-tab-btn]').forEach(function(b){
+  root.querySelectorAll('[data-admin-tab-btn]').forEach(function(b){
     var on=b.getAttribute('data-admin-tab-btn')===tab;
     b.classList.toggle('on',on); b.setAttribute('aria-selected',on?'true':'false');});
+  if(currentProg==='hr'){
+    if(tab==='contracts') renderContracts();
+    if(tab==='sync') renderSyncBox('hr');
+  } else if(currentProg==='leave'){
+    if(tab==='refusal') loadRefusal();
+    if(tab==='mail') loadRefusal().then(loadMailPanel);
+    if(tab==='sync') renderSyncBox('leave');
+  }
 }
 function goCard(id){
   var el=$(id), holder=el.closest?el.closest('[data-admin-tab]'):null;
@@ -574,14 +848,17 @@ function goPending(){
   toast('결재 대기 신청서는 신청 목록에서 담당 승인 버튼을 눌러 주세요.');
 }
 function loadAdmin(){
-  api('adminData',{token:token}).then(function(r){
+  return api('adminData',{token:token}).then(function(r){
     adminData=r;
-    $('sAp1').value=r.settings.approver1;
+    if($('sAp1')) $('sAp1').value=r.settings.approver1;
     $('pushStatus').textContent=r.push.configured?
       '푸쉬알림 설정됨 · 등록 기기 '+r.push.devices+'대':
       '아래 버튼으로 이 기기를 등록하면 푸쉬알림이 옵니다 · 등록 기기 '+r.push.devices+'대';
     if(r.version && r.version !== APP_VERSION){ $('verBadge').textContent = 'v'+APP_VERSION+' → v'+r.version; $('verBadge').style.background = '#ea580c'; }
-    renderAdmin();
+    if(currentProg==='home') renderHome();
+    else if(currentProg==='hr') renderHR();
+    else renderAdmin();
+    return r;
   }).catch(function(e){toast(e.message)});
 }
 function todayStr(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}
@@ -596,7 +873,7 @@ function renderAdmin(){
   $('pendingBadge').style.display=wait?'':'none';
   $('pendingBadge').textContent='결재 대기 '+wait+'건';
   if(!$('dayPick').value)$('dayPick').value=today;
-  renderDayList(); renderCal(); renderReqs(); renderLookup(); renderEmps(); renderBackupInfo(); loadPromo();
+  renderDayList(); renderCal(); renderReqs(); renderLookup(); renderBackupInfo(); initRandomForm(); loadPromo(); renderSyncBox('leave');
 }
 function moveMonth(n){calCursor.setMonth(calCursor.getMonth()+n);renderCal()}
 function renderCal(){
@@ -759,24 +1036,63 @@ function renderLookup(){
     return String(r.start).slice(0,4)===year&&(!comp||r.company===comp)&&(!eSel.value||String(r.empId)===eSel.value)});
   $('lkDetail').innerHTML='<h3>사용 내역</h3>'+(detail.length?reqTable(detail,false):'<p class="muted">내역이 없습니다.</p>');
 }
+function contractOfEmpYear(empId, year){
+  var cs=(adminData&&adminData.contracts)||[];
+  return cs.filter(function(c){return String(c.empId)===String(empId)&&String(c.year)===String(year)})[0]||null;
+}
+var EMP_ISSUE_META={email:['이메일 없음','이메일'],phone:['연락처 없음','연락처'],pay:['급여 미입력','급여'],addr:['주소 없음','주소'],birth:['생년월일 없음','생년월일'],hours:['근무시간 미입력','근무시간'],contract:['계약서 미작성','계약서']};
+function empIssueFlags(e, year){
+  var f=[];
+  if(e.status==='resigned') return f;
+  if(!e.email) f.push('email');
+  if(!e.phone) f.push('phone');
+  if(!(Number(e.basePay)>0)) f.push('pay');
+  if(!e.address) f.push('addr');
+  if(!e.birthDate) f.push('birth');
+  if(!e.workHours && !e.workHoursLabel) f.push('hours');
+  if(!contractOfEmpYear(e.id, contractYear())) f.push('contract');
+  return f;
+}
+function setEmpMissing(v){var sel=$('empMissing');if(sel){sel.value=(sel.value===v?'':v);}renderEmps();}
+function renderEmpMissingBadges(act, year){
+  var el=$('empMissingBadges'); if(!el)return;
+  var counts={}; Object.keys(EMP_ISSUE_META).forEach(function(k){counts[k]=0});
+  act.forEach(function(e){ empIssueFlags(e,year).forEach(function(k){counts[k]++}) });
+  var cur=$('empMissing')?$('empMissing').value:'';
+  el.innerHTML=Object.keys(EMP_ISSUE_META).map(function(k){
+    var n=counts[k]; if(!n) return '';
+    return '<span class="pbadge '+(cur===k?'orange':(k==='contract'||k==='email'?'red':'gray'))+'" role="button" tabindex="0" style="cursor:pointer" onclick="setEmpMissing(\''+k+'\')" title="눌러서 이 항목이 비어 있는 직원만 보기">'+EMP_ISSUE_META[k][0]+' <b>'+n+'명</b>'+(cur===k?' ✓':'')+'</span>';
+  }).join('') || '<span class="pbadge green">재직 직원 필수 항목이 모두 입력되어 있습니다</span>';
+}
 function renderEmps(){
   var q=$('empQ').value.trim(),year=new Date().getFullYear();
   var sf=$('empStatusFilter')?$('empStatusFilter').value:'';
+  var mf=$('empMissing')?$('empMissing').value:'';
   var all=adminData.employees;
-  var act=all.filter(function(e){return e.status!=='resigned'}).length, res=all.length-act;
+  var actList=all.filter(function(e){return e.status!=='resigned'});
+  var act=actList.length, res=all.length-act;
+  renderEmpMissingBadges(actList, year);
   var emps=all.filter(function(e){
     if(sf==='active'&&e.status==='resigned')return false;
     if(sf==='resigned'&&e.status!=='resigned')return false;
-    return !q||(e.name+e.user+e.company+e.dept+e.region+e.building+e.pos).indexOf(q)>=0});
-  $('empCount').textContent='재직 '+act+'명 · 퇴사 '+res+'명';
-  $('empList').innerHTML='<div class="table-wrap"><table><tr><th>아이디</th><th>성명</th><th>상태</th><th>회사명</th><th>지역·건물·직책</th><th>입사일</th><th>총/사용/남은</th><th></th></tr>'+
-    emps.map(function(e){var b=balanceOf(e,year);
+    if(mf){ if(e.status==='resigned') return false; if(empIssueFlags(e,year).indexOf(mf)<0) return false; }
+    return !q||(e.name+e.user+e.company+e.dept+e.region+e.building+e.pos+(e.email||'')+(e.phone||'')).indexOf(q)>=0});
+  $('empCount').textContent='재직 '+act+'명 · 퇴사 '+res+'명'+(mf?(' · '+EMP_ISSUE_META[mf][0]+' '+emps.length+'명'):'');
+  $('empList').innerHTML='<div class="table-wrap"><table><tr><th>아이디</th><th>성명 · 미입력</th><th>상태</th><th>사업장(회사명)</th><th>지역·건물명·직무</th><th>연락처 / 이메일</th><th>입사일 · 근로조건</th><th>총/사용/남은</th><th></th></tr>'+
+    (emps.length?emps.map(function(e){var b=balanceOf(e,year);
       var resigned=e.status==='resigned';
+      var flags=empIssueFlags(e,year);
+      var chips=flags.map(function(k){return '<span class="chip '+(k==='email'||k==='contract'?'red':'amber')+'">'+EMP_ISSUE_META[k][0]+'</span>'}).join(' ');
       var exChip=(e.promoExempt&&e.promoExempt!=='포함')?' <span class="chip purple">'+esc(e.promoExempt)+'</span>':'';
       var place=[e.region,e.building,(e.dept&&e.dept!==e.building)?e.dept:'',e.pos].filter(Boolean).join(' · ');
-      return '<tr'+(resigned?' style="background:#f8fafc;color:#64748b"':'')+'><td>'+esc(e.user)+'</td><td><b>'+esc(e.name)+'</b>'+(e.isAdmin?' <span class="st st-승인완료">관리자·담당</span>':'')+exChip+'</td>'+
+      var pay=(Number(e.basePay)||0)+(Number(e.mealPay)||0)+(Number(e.otherPay)||0);
+      var cond=[e.workType,e.workHoursLabel,e.workHours,e.contractStart?(e.contractStart+'~'+(e.contractEnd||'계속')):'',pay?('급여 '+formatMoney(pay)+'원'):''].filter(Boolean).join(' · ');
+      return '<tr'+(resigned?' style="background:#f8fafc;color:#64748b"':'')+'><td>'+esc(e.user)+'</td><td><b>'+esc(e.name)+'</b>'+(e.isAdmin?' <span class="st st-승인완료">관리자·담당</span>':'')+exChip+
+        (chips?'<br><span style="display:inline-flex;gap:3px;flex-wrap:wrap;margin-top:3px">'+chips+'</span>':'')+'</td>'+
       '<td>'+(resigned?'<span class="chip gray">퇴사</span><br><span class="muted" style="font-size:12px">'+esc(e.resignDate||'')+'</span>':'<span class="chip green">재직</span>')+'</td>'+
-      '<td>'+esc(e.company)+'</td><td>'+esc(place)+'</td><td class="mono">'+esc(e.hireDate||'-')+'</td>'+
+      '<td>'+esc(e.company)+'</td><td>'+esc(place)+'</td>'+
+      '<td>'+(e.phone?esc(e.phone):'<span class="muted">-</span>')+'<br><span style="font-size:13px">'+(e.email?esc(e.email):'<span class="muted">-</span>')+'</span></td>'+
+      '<td class="mono">'+esc(e.hireDate||'-')+'<br><span class="muted" style="font-size:12px">'+(esc(cond)||'-')+'</span></td>'+
       '<td><input type="number" step="0.5" min="0" value="'+b.total+'" id="total-'+e.id+'" style="width:76px;padding:7px;min-height:40px" aria-label="총 연차일수"> / '+b.used+' / <b>'+b.remain+'</b>일 '+
       '<button class="small good" onclick="saveTotal(\''+e.id+'\')">연차 저장</button></td>'+
       '<td><button class="small" onclick="editEmployee(\''+e.id+'\')">수정</button> '+
@@ -786,7 +1102,7 @@ function renderEmps(){
       (resigned
         ? '<button class="small good" onclick="restoreEmployee(\''+e.id+'\')">재직 복원</button>'
         : '<button class="small danger" onclick="resignEmployee(\''+e.id+'\')">퇴사 처리</button>')+
-      '</td></tr>'}).join('')+'</table>';
+      '</td></tr>'}).join(''):'<tr><td colspan="9" class="muted">조건에 맞는 직원이 없습니다.</td></tr>')+'</table></div>';
 }
 function resignEmployee(id){
   var e=adminData.employees.filter(function(x){return String(x.id)===String(id)})[0]; if(!e)return;
@@ -819,17 +1135,33 @@ function editEmployee(id){
   $('empId').value=e.id;$('mName').value=e.name;$('mUser').value=e.user;$('mPw').value='';
   $('mCompany').value=e.company;$('mDept').value=e.dept;$('mPos').value=e.pos;
   $('mRegion').value=e.region||'';$('mBuilding').value=e.building||'';$('mHire').value=e.hireDate||'';$('mExempt').value=e.promoExempt||'';
-  $('mTotal').value=e.total;$('mUsed').value=e.usedBase; goCard('empForm'); $('mTotal').focus();
+  $('mTotal').value=e.total;$('mUsed').value=e.usedBase;
+  $('mEmail').value=e.email||'';$('mPhone').value=e.phone||'';$('mWorkType').value=e.workType||'';
+  $('mContractStart').value=e.contractStart||'';$('mContractEnd').value=e.contractEnd||'';
+  $('mWorkHoursLabel').value=e.workHoursLabel||'';$('mWorkHours').value=e.workHours||'';$('mWorkDays').value=e.workDays||'';
+  $('mBasePay').value=e.basePay||0;$('mMealPay').value=e.mealPay||0;$('mOtherPay').value=e.otherPay||0;
+  $('mPayDay').value=e.payDay||'';$('mAddress').value=e.address||'';$('mBirth').value=e.birthDate||'';$('mMemo').value=e.memo||'';
+  goCard('empForm'); $('mTotal').focus();
   if($('empFormNote')) $('empFormNote').textContent=e.status==='resigned'
     ? '※ '+e.name+'님은 퇴사 처리됨('+(e.resignDate||'')+'). 재직 복원은 목록의 [재직 복원] 버튼을 누르세요.'
     : '수정 중: '+e.name+' ('+e.user+')';
 }
-function clearEmployee(){['empId','mName','mUser','mPw','mCompany','mDept','mPos','mRegion','mBuilding','mHire'].forEach(function(id){$(id).value=''});$('mExempt').value='';$('mTotal').value=15;$('mUsed').value=0;if($('empFormNote'))$('empFormNote').textContent=''}
+function clearEmployee(){
+  ['empId','mName','mUser','mPw','mCompany','mDept','mPos','mRegion','mBuilding','mHire','mEmail','mPhone','mWorkType','mContractStart','mContractEnd','mWorkHoursLabel','mWorkHours','mWorkDays','mPayDay','mAddress','mBirth','mMemo'].forEach(function(id){if($(id))$(id).value=''});
+  $('mExempt').value='';$('mTotal').value=15;$('mUsed').value=0;$('mBasePay').value=0;$('mMealPay').value=0;$('mOtherPay').value=0;
+  if($('empFormNote'))$('empFormNote').textContent=''
+}
 function saveEmployee(){
-  api('saveEmployee',{token:token,employee:{id:$('empId').value,name:$('mName').value.trim(),user:$('mUser').value.trim(),
+  var emp={id:$('empId').value,name:$('mName').value.trim(),user:$('mUser').value.trim(),
     pw:$('mPw').value,company:$('mCompany').value.trim(),dept:$('mDept').value.trim(),pos:$('mPos').value.trim(),
     region:$('mRegion').value.trim(),building:$('mBuilding').value.trim(),hireDate:$('mHire').value,promoExempt:$('mExempt').value,
-    total:$('mTotal').value,usedBase:$('mUsed').value}}).then(function(r){toast('저장했습니다. 아이디: '+(r.user||''));$('empSaveMsg').textContent='저장했습니다.';clearEmployee();loadAdmin()})
+    total:$('mTotal').value,usedBase:$('mUsed').value,
+    email:$('mEmail').value.trim(),phone:$('mPhone').value.trim(),workType:$('mWorkType').value.trim(),
+    contractStart:$('mContractStart').value,contractEnd:$('mContractEnd').value,
+    workHoursLabel:$('mWorkHoursLabel').value.trim(),workHours:$('mWorkHours').value.trim(),workDays:$('mWorkDays').value.trim(),
+    basePay:$('mBasePay').value,mealPay:$('mMealPay').value,otherPay:$('mOtherPay').value,payDay:$('mPayDay').value.trim(),
+    address:$('mAddress').value.trim(),birthDate:$('mBirth').value,memo:$('mMemo').value.trim()};
+  api('saveEmployee',{token:token,employee:emp}).then(function(r){toast('저장했습니다. 아이디: '+(r.user||''));$('empSaveMsg').textContent='저장했습니다.';clearEmployee();loadAdmin()})
     .catch(function(e){toast(e.message)});
 }
 function setEmployeeAdmin(id,on){
@@ -1512,7 +1844,673 @@ function checkUpdate(){
     toast(msg);
   });
 }
-document.addEventListener('keydown',function(e){if(e.key==='Escape'&&$('promoModal')&&$('promoModal').style.display!=='none')closePromoModal()});
+document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;if($('promoModal')&&$('promoModal').style.display!=='none')closePromoModal();if($('contractModal')&&$('contractModal').style.display!=='none')closeContractModal();if($('mailPreviewModal')&&$('mailPreviewModal').style.display!=='none')closeMailPreview();});
+window.addEventListener('popstate',function(){if(role==='admin'){currentProg=pathProg();applyView();}});
+
+/* ===== 프로그램 분리(홈 런처 · 근로자관리 · 연차관리) 공용 ===== */
+var currentProg = 'home', hrTab = 'emps', leaveTab = 'day';
+var syncState = { hr: { rows: null, fileName: '', preview: null }, leave: { rows: null, fileName: '', preview: null } };
+var rfData = null, rfView = 'all', mailLogs = null, mailPreviewCtx = null, rndData = null, ctYear = '';
+function defaultContractYear(){ return String(new Date().getFullYear()+1); }
+function contractYear(){ return ($('ctYear') && $('ctYear').value) || ctYear || defaultContractYear(); }
+var HOLIDAY_DEFAULTS = {
+  '2026': ['2026-10-03 개천절', '2026-10-09 한글날', '2026-12-25 성탄절'],
+  '2027': ['2027-10-03 개천절', '2027-10-09 한글날', '2027-12-25 성탄절'],
+  '2028': ['2028-01-01 신정', '2028-10-03 개천절', '2028-10-09 한글날', '2028-12-25 성탄절'],
+  '2029': ['2029-10-03 개천절', '2029-10-09 한글날', '2029-12-25 성탄절']
+};
+function pathProg() {
+  var p = (location.pathname || '/').replace(/\/+$/, '');
+  if (p === '/hr') return 'hr';
+  if (p === '/leave') return 'leave';
+  return 'home';
+}
+function goProgram(p) {
+  if (role !== 'admin') { viewMode = 'employee'; applyView(); return; }
+  viewMode = 'admin'; currentProg = p;
+  var url = p === 'home' ? '/' : ('/' + p);
+  try { if (location.pathname !== url) history.pushState({ prog: p }, '', url); } catch (e) { }
+  applyView();
+  try { window.scrollTo(0, 0); } catch (e) { }
+}
+function switchProgram() { goProgram(currentProg === 'hr' ? 'leave' : 'hr'); }
+
+/* ===== 홈 런처 ===== */
+function renderHome() {
+  if (!adminData) return;
+  var emps = adminData.employees || [];
+  var act = emps.filter(function (e) { return e.status !== 'resigned' });
+  var yr = defaultContractYear();
+  var cts = (adminData.contracts || []).filter(function (c) { return String(c.year) === yr });
+  var covered = {}; cts.forEach(function (c) { covered[String(c.empId)] = 1 });
+  var doneActive = act.filter(function (e) { return covered[String(e.id)] }).length;
+  var missingEmail = act.filter(function (e) { return !e.email }).length;
+  var st = adminData.settings || {};
+  var lastSync = (adminData.syncLogs || [])[0];
+  $('homeStats').innerHTML = [
+    ['총 직원', act.length + '명 재직', '퇴사 ' + (emps.length - act.length) + '명'],
+    [yr + '년 근로계약서', cts.length + '건 작성', '미작성 ' + Math.max(0, act.length - doneActive) + '명'],
+    ['이메일 발송', st.mailConfigured ? 'Resend 연결됨' : '미설정', st.mailConfigured ? '발송 가능' : 'RESEND_API_KEY 필요'],
+    ['명부 엑셀 동기화', lastSync ? fmtTime(lastSync.at).slice(5, 16) : '이력 없음', lastSync ? ('신규 ' + lastSync.added + '·변경 ' + lastSync.updated + '·퇴사 ' + lastSync.resigned) : '엑셀로 일괄 반영']
+  ].map(function (x) { return '<div class="pstat"><b>' + esc(x[1]) + '</b><span>' + esc(x[0]) + ' · ' + esc(x[2]) + '</span></div>' }).join('');
+  $('homeSyncNote').textContent = missingEmail
+    ? ('재직 직원 중 이메일이 없는 직원이 ' + missingEmail + '명 있습니다 — 근로자 관리 프로그램의 명부에서 입력할 수 있습니다.')
+    : '모든 재직 직원에게 이메일이 입력되어 있습니다.';
+}
+
+/* ===== 명부 엑셀 일괄 동기화 (근로자관리·연차관리 양쪽 공용) ===== */
+function syncBoxHtml(prefix) {
+  return '<div class="sync-box-wrap">' +
+    '<p class="muted" style="margin-top:0">명부 엑셀(.xlsx)을 고르면 서버에 저장하기 전에 <b>신규 · 정보 변경(어느 칸이 바뀌었는지) · 퇴사 처리 · 변경 없음</b>을 먼저 미리보기로 보여줍니다. [변경사항 양쪽 프로그램에 반영]을 누르면 공유 DB에 한 번에 적용되어 <b>근로자 관리·연차관리 양쪽에 즉시 반영</b>됩니다.</p>' +
+    '<p class="muted" style="margin-top:0">실제 근로자 명부 양식(<b>사업장 · 지역 · 건물명 · 직무 · 이름 · 주민번호 · 연락처 · 입사일 · 근로시간 · 근무시간 · 급여 · 주소 · 이메일 · 퇴사일 · 기타사항</b>)과 구버전 8열 연차 명부(<b>아이디 · 성명 · 회사명 · 부서 · 직책 · 총 연차 · 사용 · 남은 일수</b>)를 모두 읽습니다.</p>' +
+    '<p class="muted" style="margin-top:0">📥 <b>부분 업데이트</b>: 지금 정보가 부족해도 괜찮습니다. 표준 확장 템플릿을 다시 내려받으면 <b>지금까지 DB에 저장된 최신 값</b>이 그대로 담겨 오고, 부족한 칸만 더 채워 다시 올리면 <b>비어 있는 칸은 기존 값을 그대로 유지</b>한 채 새로 채운 칸만 반영됩니다. (이메일·주소·연락처·급여·근무시간·입사일 등이 비어 있어도 저장·등록됩니다)</p>' +
+    '<div class="sync-note">🔒 보안상 주민번호 뒷자리는 저장하지 않고 생년월일만 자동 반영됩니다. (주민번호 칸은 앞 6자리만 읽고 나머지는 즉시 버립니다)</div>' +
+    '<div class="row"><button class="primary" style="width:auto" onclick="exportEmployeesTemplate()">표준 확장 템플릿 내려받기 (.xlsx)</button>' +
+    '<input id="syncFile_' + prefix + '" type="file" accept=".xlsx,.xls" style="width:auto;flex:1;min-width:180px" onchange="syncFileChosen(\'' + prefix + '\')">' +
+    '<button class="small" onclick="loadAdmin()">새로고침</button></div>' +
+    '<div class="sync-opt"><label><input type="checkbox" id="syncKeepBlank_' + prefix + '" checked onchange="if(syncState[\'' + prefix + '\'].rows) syncLoadPreview(\'' + prefix + '\')"> 빈 칸 유지 (엑셀에서 비어 있는 셀은 기존 DB 값을 지우지 않고 그대로 유지 — 의도적으로 지울 때만 체크 해제)</label></div>' +
+    '<div class="sync-opt"><label><input type="checkbox" id="syncResignMissing_' + prefix + '"> 파일에 없는 재직 직원은 퇴사 처리</label>' +
+    '<label>퇴사일</label><input type="date" id="syncResignDate_' + prefix + '">' +
+    '<span class="muted" style="font-size:13px">(동명이인으로 확인이 필요한 직원은 자동 퇴사 처리에서 제외)</span></div>' +
+    '<p id="syncMsg_' + prefix + '" style="font-weight:700"></p><div id="syncPreview_' + prefix + '"></div>' +
+    '<div id="syncHistory_' + prefix + '" style="margin-top:10px"></div></div>';
+}
+function renderSyncBox(prefix) {
+  var box = $(prefix === 'hr' ? 'syncBoxHr' : 'syncBoxLeave'); if (!box) return;
+  var s = syncState[prefix];
+  box.innerHTML = syncBoxHtml(prefix);
+  var rd = $('syncResignDate_' + prefix); if (rd && !rd.value) rd.value = todayStr();
+  renderSyncHistory(prefix);
+  if (s && s.preview) renderSyncPreview(prefix, s.preview);
+  if (s && s.msg) { var m = $('syncMsg_' + prefix); if (m) m.textContent = s.msg; }
+}
+function renderSyncHistory(prefix) {
+  var el = $('syncHistory_' + prefix); if (!el || !adminData) return;
+  var logs = adminData.syncLogs || [];
+  el.innerHTML = '<b>업로드 이력</b>' + (logs.length ? '<div class="table-wrap"><table class="hist-table"><tr><th>일시</th><th>방식</th><th>신규</th><th>변경</th><th>퇴사</th><th>변경없음</th><th>파일</th></tr>' +
+    logs.map(function (l) {
+      var d = {}; try { d = JSON.parse(l.detail || '{}') } catch (e) { }
+      return '<tr><td>' + esc(fmtTime(l.at)) + '</td><td>' + esc(l.source || '') + (l.actor ? ' · ' + esc(l.actor) : '') + '</td><td><b>' + l.added + '</b></td><td><b>' + l.updated + '</b></td><td><b>' + l.resigned + '</b></td><td>' + l.unchanged + '</td><td>' + esc(d.fileName || '-') + '</td></tr>';
+    }).join('') + '</table></div>'
+    : '<p class="muted">아직 엑셀을 동기화한 이력이 없습니다.</p>');
+}
+function exportEmployeesTemplate() {
+  if (!token) { toast('로그인이 필요합니다.'); return }
+  var yr = new Date().getFullYear();
+  fetch('/api/exportEmployeesTemplate?year=' + yr, { headers: { 'Authorization': 'Bearer ' + token }, cache: 'no-store' }).then(function (r) {
+    if (!r.ok) return r.json().catch(function () { return {} }).then(function (j) { throw new Error(j.error || ('서버 오류 ' + r.status)) });
+    return r.json();
+  }).then(function (r) {
+    if (typeof XLSX === 'undefined') { toast('엑셀 도구를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'); return }
+    var ws = XLSX.utils.json_to_sheet(r.rows, { header: r.columns }), wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, '직원명부');
+    XLSX.writeFile(wb, '직원명부_표준확장_' + todayStr() + '.xlsx');
+    toast('표준 확장 템플릿을 내려받았습니다. (' + r.rows.length + '명)');
+  }).catch(function (e) { toast('템플릿 내려받기 실패: ' + e.message) });
+}
+function normDateCell(v) {
+  if (v === null || v === undefined || v === '') return '';
+  if (typeof v === 'number' && isFinite(v)) {
+    if (v > 20000 && v < 90000) { var d = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000); return d.toISOString().slice(0, 10) }
+    var s0 = String(Math.round(v)); if (s0.length === 8 && /^(19|20)/.test(s0)) return s0.slice(0, 4) + '-' + s0.slice(4, 6) + '-' + s0.slice(6, 8);
+  }
+  if (v instanceof Date && !isNaN(v)) return v.toISOString().slice(0, 10);
+  var t = String(v).trim(), m = t.match(/^(\d{4})[.\-\/년]?\s*(\d{1,2})[.\-\/월]?\s*(\d{1,2})일?$/);
+  if (m) return m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2);
+  m = t.match(/^(\d{4})(\d{2})(\d{2})$/); if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  return t;
+}
+function numCell(v) { if (v === null || v === undefined || v === '') return 0; var n = Number(String(v).replace(/[^0-9.\-]/g, '')); return isFinite(n) ? Math.round(n * 100) / 100 : 0; }
+function ymdFromFront6(front6) {
+  var d = String(front6 || '').replace(/[^0-9]/g, ''); if (d.length < 6) return '';
+  var yy = Number(d.slice(0, 2)), mm = Number(d.slice(2, 4)), dd = Number(d.slice(4, 6));
+  if (!(mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31)) return '';
+  var cy = Number(String(new Date().getFullYear()).slice(2));
+  var year = (yy > cy + 1 ? 1900 : 2000) + yy;
+  return year + '-' + ('0' + mm).slice(-2) + '-' + ('0' + dd).slice(-2);
+}
+// 생년월일 / 주민번호 칸 → 앞 6자리만 생년월일로. 주민번호 뒷자리는 이 함수 밖으로 나가지 않는다.
+function birthCell(v) {
+  if (v === null || v === undefined || String(v).trim() === '') return '';
+  var s = String(v).trim();
+  if (/^\d{4}[.\-\/년]/.test(s)) return normDateCell(s);
+  var d = s.replace(/[^0-9]/g, '');
+  if (d.length === 8 && /^(19|20)\d{2}/.test(d)) return d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6, 8);
+  if (d.length >= 6) return ymdFromFront6(d.slice(0, 6));
+  return '';
+}
+function maskRrnClient(s) { return String(s == null ? '' : s).replace(/(\d{6})[- ]?\d{7}/g, '$1-*******'); }
+function parseRosterRows(buf) {
+  if (typeof XLSX === 'undefined') throw new Error('엑셀 읽기 도구를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.');
+  var wb = XLSX.read(buf, { type: 'array' });
+  var rows = null;
+  for (var si = 0; si < wb.SheetNames.length && !rows; si++) {
+    var rr = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[si]], { header: 1, defval: '' });
+    if (rr.some(function (r) { return r.some(function (h) { var s = String(h).replace(/\s+/g, ''); return s.indexOf('근로자명') >= 0 || s === '성명' || s === '이름' }) })) rows = rr;
+  }
+  if (!rows) rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+  var headIdx = -1, cols = {}, subS = [];
+  rows.forEach(function (r, i) {
+    var joined = r.join('|'), hs = r.map(function (h) { return String(h).replace(/\s+/g, '') });
+    if (headIdx < 0 && (joined.indexOf('근로자명') >= 0 || hs.indexOf('성명') >= 0 || hs.indexOf('이름') >= 0)) {
+      headIdx = i;
+      var next = (rows[i + 1] || []).map(function (h) { return String(h).replace(/\s+/g, '') });
+      var twoRow = (next.indexOf('년') >= 0 && next.indexOf('월') >= 0 && next.indexOf('일') >= 0) || next.indexOf('총일수') >= 0 || next.some(function (x) { return /^\d{1,2}월$/.test(x) });
+      subS = twoRow ? next : [];
+      hs.forEach(function (h0, j) {
+        var s = h0 + (twoRow ? (next[j] || '') : '');
+        if (s === '아이디' || s === 'ID' || h0 === 'id') cols.userId = j;
+        else if (s.indexOf('근로자명') >= 0 || h0 === '성명' || h0 === '이름') cols.name = j;
+        else if (s === '사업장' || s === '소속' || s.indexOf('회사') >= 0) cols.company = j;
+        else if (s === '지역') cols.region = j;
+        else if (s.indexOf('건물명') >= 0) cols.building = j;
+        else if (s.indexOf('부서') >= 0 && cols.dept === undefined) cols.dept = j;
+        else if (s.indexOf('직무') >= 0 || s.indexOf('직책') >= 0 || h0 === '직위' || h0 === '직급') cols.pos = j;
+        else if (s.indexOf('생년월일') >= 0) cols.birth = j;
+        else if (s.indexOf('주민번호') >= 0 || s.indexOf('주민등록번호') >= 0) cols.rrn = j;
+        else if (s.indexOf('연락처') >= 0 || s.indexOf('전화') >= 0 || s.indexOf('휴대폰') >= 0) cols.phone = j;
+        else if (s.indexOf('입사일') >= 0) cols.hire = j;
+        else if (s.indexOf('퇴사일') >= 0) cols.resign = j;
+        else if (s.indexOf('근로시간') >= 0) cols.workHoursLabel = j;
+        else if (s.indexOf('근무시간') >= 0) cols.workHours = j;
+        else if (s.indexOf('근무요일') >= 0) cols.workDays = j;
+        else if (s.indexOf('급여지급일') >= 0) cols.payDay = j;
+        else if (s.indexOf('기본급') >= 0 || s === '급여' || s.indexOf('월급여') >= 0) cols.basePay = j;
+        else if (s.indexOf('식대') >= 0) cols.mealPay = j;
+        else if (s.indexOf('기타수당') >= 0) cols.otherPay = j;
+        else if (s.indexOf('기타사항') >= 0 || s.indexOf('비고') >= 0 || s.indexOf('메모') >= 0) cols.memo = j;
+        else if (s.indexOf('고용형태') >= 0) cols.workType = j;
+        else if (s.indexOf('계약시작') >= 0) cols.contractStart = j;
+        else if (s.indexOf('계약종료') >= 0) cols.contractEnd = j;
+        else if (s.indexOf('주소') >= 0) cols.address = j;
+        else if (s.indexOf('이메일') >= 0 || s === '메일') cols.email = j;
+        else if ((s.indexOf('총') >= 0 && s.indexOf('발생연차') >= 0) || s.indexOf('총일수') >= 0 || s === '총연차') cols.total = j;
+        else if (s.indexOf('사용연차') >= 0 || s === '사용' || s === '사용일수') cols.used = j;
+        else if (s.indexOf('예외') >= 0) cols.exempt = j;
+      });
+    }
+  });
+  if (cols.dept === undefined && cols.building !== undefined) cols.dept = cols.building; // 건물명만 있으면 부서=건물명
+  if (headIdx < 0 || cols.name === undefined) throw new Error('성명(이름) 칸을 찾지 못했습니다. 명부 엑셀인지 확인해 주세요.');
+  if (subS.length) subS.forEach(function (s, j) { if (s === '년') cols.hireY = j; else if (s === '월') cols.hireM = j; else if (s === '일') cols.hireD = j; });
+  var dataStart = subS.length ? headIdx + 2 : headIdx + 1;
+  var out = [];
+  rows.slice(dataStart).forEach(function (r) {
+    var name = String(r[cols.name] || '').trim(); if (!name) return;
+    var rec = { name: name };
+    if (cols.userId !== undefined && String(r[cols.userId] || '').trim()) rec.userId = String(r[cols.userId]).trim();
+    ['company', 'dept', 'pos', 'region', 'building', 'email', 'phone', 'workType', 'workHoursLabel', 'workHours', 'workDays', 'payDay', 'address'].forEach(function (k) {
+      if (cols[k] !== undefined) rec[k] = String(r[cols[k]] || '').trim();
+    });
+    if (cols.memo !== undefined) rec.memo = maskRrnClient(String(r[cols.memo] || '').trim());
+    if (cols.exempt !== undefined) rec.promoExempt = String(r[cols.exempt] || '').trim();
+    if (cols.hireY !== undefined) {
+      var yy = Number(r[cols.hireY]), mm = Number(r[cols.hireM]), dd = Number(r[cols.hireD]);
+      if (yy > 1900 && mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31) rec.hireDate = yy + '-' + ('0' + mm).slice(-2) + '-' + ('0' + dd).slice(-2);
+    } else if (cols.hire !== undefined) { rec.hireDate = normDateCell(r[cols.hire]); }
+    if (cols.resign !== undefined) rec.resignDate = normDateCell(r[cols.resign]);
+    if (cols.contractStart !== undefined) rec.contractStart = normDateCell(r[cols.contractStart]);
+    if (cols.contractEnd !== undefined) rec.contractEnd = normDateCell(r[cols.contractEnd]);
+    // 생년월일 칸 우선, 없으면 주민번호 칸은 앞 6자리만 생년월일로 읽고 뒷자리는 버린다(rec에 rrn 자체를 넣지 않음)
+    var birth = '';
+    if (cols.birth !== undefined) birth = birthCell(r[cols.birth]);
+    if (!birth && cols.rrn !== undefined) birth = birthCell(r[cols.rrn]);
+    if (cols.birth !== undefined || cols.rrn !== undefined) rec.birthDate = birth;
+    var blankCell = function (c) { var x = r[c]; return x === null || x === undefined || String(x).trim() === ''; };
+    // 빈 칸은 ''로 보내 서버가 [빈 칸 유지] 설정에 따라 기존 값을 보존하거나(기본) 지울 수 있게 한다
+    if (cols.basePay !== undefined) rec.basePay = blankCell(cols.basePay) ? '' : numCell(r[cols.basePay]);
+    if (cols.mealPay !== undefined) rec.mealPay = blankCell(cols.mealPay) ? '' : numCell(r[cols.mealPay]);
+    if (cols.otherPay !== undefined) rec.otherPay = blankCell(cols.otherPay) ? '' : numCell(r[cols.otherPay]);
+    if (cols.total !== undefined) {
+      var tv = String(r[cols.total] || '').trim();
+      if (tv === '') rec.total = '';
+      else if (isNaN(Number(tv.replace(/[^0-9.\-]/g, '')))) {
+        rec.promoExempt = tv.indexOf('수당') >= 0 ? '연차수당지급' : (tv.indexOf('신규') >= 0 ? '신규입사자' : '해당없음'); rec.total = 0;
+      } else rec.total = numCell(r[cols.total]);
+    }
+    if (cols.used !== undefined) rec.used = blankCell(cols.used) ? '' : numCell(r[cols.used]);
+    out.push(rec);
+  });
+  return out;
+}
+function syncFileChosen(prefix) {
+  var f = $('syncFile_' + prefix).files[0]; var st = syncState[prefix];
+  if (!f) { st.preview = null; return }
+  st.msg = '엑셀 읽는 중…'; $('syncMsg_' + prefix).textContent = st.msg;
+  f.arrayBuffer().then(function (buf) {
+    var rows = parseRosterRows(buf);
+    if (!rows.length) throw new Error('엑셀에서 직원 행을 찾지 못했습니다.');
+    st.rows = rows; st.fileName = f.name;
+    return syncLoadPreview(prefix);
+  }).catch(function (e) { st.msg = '엑셀을 읽지 못했습니다: ' + e.message; $('syncMsg_' + prefix).textContent = st.msg });
+}
+function syncLoadPreview(prefix) {
+  var st = syncState[prefix]; if (!st.rows) return Promise.resolve();
+  st.msg = '변경사항을 확인하는 중… (' + st.rows.length + '행)'; $('syncMsg_' + prefix).textContent = st.msg;
+  var payload = { token: token, dryRun: true, source: 'excel', fileName: st.fileName, rows: st.rows, year: new Date().getFullYear(),
+    keepBlank: $('syncKeepBlank_' + prefix) ? $('syncKeepBlank_' + prefix).checked : true,
+    resignMissing: $('syncResignMissing_' + prefix) ? $('syncResignMissing_' + prefix).checked : false,
+    resignMissingDate: $('syncResignDate_' + prefix) ? $('syncResignDate_' + prefix).value : '' };
+  return api('sync/employees', payload).then(function (r) {
+    st.preview = r; renderSyncPreview(prefix, r);
+    st.msg = '미리보기 완료 — 아래 내용을 확인하고 [변경사항 양쪽 프로그램에 반영]을 눌러 주세요.'; $('syncMsg_' + prefix).textContent = st.msg;
+  }).catch(function (e) { st.msg = '미리보기 실패: ' + e.message; $('syncMsg_' + prefix).textContent = st.msg });
+}
+function renderSyncPreview(prefix, r) {
+  var el = $('syncPreview_' + prefix); if (!el) return;
+  var s = r.summary;
+  var h = '<div class="sync-stats">' +
+    '<div class="sync-stat added"><b>' + s.added + '</b>신규 입사</div>' +
+    '<div class="sync-stat changed"><b>' + s.changed + '</b>정보 변경</div>' +
+    '<div class="sync-stat resigned"><b>' + s.resigned + '</b>퇴사 처리</div>' +
+    '<div class="sync-stat"><b>' + s.unchanged + '</b>변경 없음</div>' +
+    (s.ambiguous ? '<div class="sync-stat ambiguous"><b>' + s.ambiguous + '</b>동명이인 확인 필요</div>' : '') +
+    '</div><p class="muted" style="font-size:13px;margin:0 0 6px">🔒 보안상 주민번호 뒷자리는 저장하지 않고 생년월일만 자동 반영됩니다. · ' + (r.keepBlank === false ? '⚪ 빈 칸 유지 해제: 빈 칸은 지워집니다.' : '✅ 빈 칸 유지: 엑셀에서 비어 있는 셀은 기존 값 그대로 보존됩니다.') + '</p>';
+  if (r.warnings && r.warnings.length) h += '<p style="color:#9a3412;font-weight:700">주의: ' + r.warnings.slice(0, 8).map(esc).join('<br>') + '</p>';
+  if (r.added.length) h += '<h3>신규 입사 (' + r.added.length + '명)</h3><div class="table-wrap"><table class="sync-table"><tr><th>아이디</th><th>성명</th><th>회사명</th><th>부서</th><th>직무</th><th>이메일</th><th>입사일</th><th>총 연차</th></tr>' +
+    r.added.map(function (a) { return '<tr><td>' + esc(a.userId) + '</td><td><b>' + esc(a.name) + '</b></td><td>' + esc(a.company) + '</td><td>' + esc(a.dept) + '</td><td>' + esc(a.pos) + '</td><td>' + esc(a.email || '-') + '</td><td>' + esc(a.hireDate || '-') + '</td><td>' + a.total + '</td></tr>' }).join('') + '</table></div>';
+  if (r.changed.length) h += '<h3>정보 변경 (' + r.changed.length + '명)</h3><div class="table-wrap"><table class="sync-table"><tr><th>성명</th><th>아이디</th><th>회사</th><th>바뀐 칸</th></tr>' +
+    r.changed.map(function (c) { return '<tr><td><b>' + esc(c.name) + '</b></td><td>' + esc(c.userId) + '</td><td>' + esc(c.company) + '</td><td>' + c.changes.map(function (x) { return '<span class="diff-chip">' + esc(x.label) + ': <s>' + esc(x.from === '' ? '(미입력)' : x.from) + '</s> → <b>' + esc(x.to === '' ? '(빈칸)' : x.to) + '</b></span>' }).join(' ') + '</td></tr>' }).join('') + '</table></div>';
+  if (r.resigned.length) h += '<h3>퇴사 처리 (' + r.resigned.length + '명)</h3><div class="table-wrap"><table class="sync-table"><tr><th>성명</th><th>아이디</th><th>사유</th><th>퇴사일</th></tr>' +
+    r.resigned.map(function (x) { return '<tr><td><b>' + esc(x.name) + '</b></td><td>' + esc(x.userId) + '</td><td>' + (x.source === 'missing' ? '파일에 없음(옵션)' : '파일의 퇴사일') + '</td><td>' + esc(x.resignDate || '-') + '</td></tr>' }).join('') + '</table></div>';
+  if (r.ambiguous.length) h += '<h3>동명이인 확인 필요 (' + r.ambiguous.length + '명) — 반영하지 않음</h3><div class="table-wrap"><table class="sync-table"><tr><th>행</th><th>성명</th><th>회사</th><th>후보 아이디</th></tr>' +
+    r.ambiguous.map(function (a) { return '<tr><td>' + a.row + '</td><td>' + esc(a.name) + '</td><td>' + esc(a.company) + '</td><td>' + a.candidates.map(esc).join(', ') + ' (엑셀에 아이디를 적으면 정확히 반영됩니다)</td></tr>' }).join('') + '</table></div>';
+  var actionable = s.added + s.changed + s.resigned;
+  h += '<div class="row" style="margin-top:10px"><button class="primary" style="width:auto" ' + (actionable ? '' : 'disabled ') + 'onclick="syncCommit(\'' + prefix + '\')">변경사항 양쪽 프로그램에 반영</button> <span id="syncCommitMsg_' + prefix + '" style="font-weight:700"></span></div>';
+  el.innerHTML = h;
+}
+function syncCommit(prefix) {
+  var st = syncState[prefix]; if (!st.rows || !st.preview) { toast('먼저 엑셀을 골라 미리보기를 해 주세요.'); return }
+  var s = st.preview.summary;
+  if (!confirm('아래 변경사항을 공유 DB에 반영할까요?\n· 신규 입사 ' + s.added + '명\n· 정보 변경 ' + s.changed + '명\n· 퇴사 처리 ' + s.resigned + '명\n\n근로자 관리·연차관리 양쪽 프로그램에 즉시 반영됩니다.')) return;
+  $('syncCommitMsg_' + prefix).textContent = '반영 중…';
+  api('sync/employees', { token: token, commit: true, confirm: true, source: 'excel', fileName: st.fileName, rows: st.rows, year: new Date().getFullYear(),
+    keepBlank: $('syncKeepBlank_' + prefix) ? $('syncKeepBlank_' + prefix).checked : true,
+    resignMissing: $('syncResignMissing_' + prefix) ? $('syncResignMissing_' + prefix).checked : false,
+    resignMissingDate: $('syncResignDate_' + prefix) ? $('syncResignDate_' + prefix).value : '' }).then(function (r) {
+      st.preview = null; st.rows = null; st.msg = '반영 완료: 신규 ' + r.summary.added + '명 · 변경 ' + r.summary.changed + '명 · 퇴사 ' + r.summary.resigned + '명';
+      $('syncCommitMsg_' + prefix).textContent = st.msg;
+      toast('명부 변경사항을 양쪽 프로그램에 반영했습니다.');
+      loadAdmin();
+    }).catch(function (e) { $('syncCommitMsg_' + prefix).textContent = '반영 실패: ' + e.message; toast(e.message) });
+}
+
+/* ===== 근로자 관리 프로그램 (/hr) ===== */
+function formatMoney(n) { var v = Math.round(Number(n) || 0); return v ? v.toLocaleString('en-US') : ''; }
+function renderHR() {
+  renderEmps(); renderContracts(); renderSyncBox('hr');
+}
+function renderContracts() {
+  if (!adminData) return;
+  var ySel = $('ctYear'); if (!ySel) return;
+  var cur = ySel.value || ctYear || defaultContractYear(); ctYear = cur;
+  var ys = {}; var baseY = new Date().getFullYear(); [baseY + 2, baseY + 1, baseY, baseY - 1].forEach(function (y) { ys[y] = 1 });
+  (adminData.contracts || []).forEach(function (c) { if (c.year) ys[String(c.year)] = 1 });
+  ySel.innerHTML = Object.keys(ys).map(String).sort().reverse().map(function (y) { return '<option' + (y === cur ? ' selected' : '') + '>' + esc(y) + '</option>' }).join('');
+  var q = $('ctQ') ? $('ctQ').value.trim() : '', flt = $('ctFilter') ? $('ctFilter').value : '';
+  var cts = (adminData.contracts || []).filter(function (c) { return String(c.year) === String(cur) });
+  var byEmp = {}; cts.forEach(function (c) { if (!byEmp[String(c.empId)] || String(c.updatedAt) > String(byEmp[String(c.empId)].updatedAt || '')) byEmp[String(c.empId)] = c });
+  var active = (adminData.employees || []).filter(function (e) { return e.status !== 'resigned' });
+  var doneActive = active.filter(function (e) { return byEmp[String(e.id)] }).length;
+  var emps = (adminData.employees || []).filter(function (e) {
+    if (flt === 'done' && !byEmp[String(e.id)]) return false;
+    if (flt === 'none' && byEmp[String(e.id)]) return false;
+    return !q || (e.name + e.user + e.company + e.building + e.region + e.pos).indexOf(q) >= 0;
+  });
+  $('ctSummary').innerHTML = '<div class="pstat"><b>' + doneActive + ' / ' + active.length + '명</b><span>' + esc(cur) + '년 계약서 작성(재직)</span></div>' +
+    '<div class="pstat"><b>' + cts.length + '건</b><span>저장된 계약서</span></div>' +
+    '<div class="pstat"><b>' + Math.max(0, active.length - doneActive) + '명</b><span>미작성</span></div>';
+  $('ctList').innerHTML = '<div class="table-wrap"><table><tr><th>성명·아이디</th><th>회사·건물</th><th>직무</th><th>입사일</th><th>' + esc(cur) + '년 계약서</th><th>작업</th></tr>' +
+    emps.map(function (e) {
+      var c = byEmp[String(e.id)];
+      return '<tr' + (e.status === 'resigned' ? ' style="background:#f8fafc;color:#64748b"' : '') + '><td><b>' + esc(e.name) + '</b><br><span class="muted" style="font-size:12px">' + esc(e.user) + '</span>' + (e.status === 'resigned' ? ' <span class="chip gray">퇴사</span>' : '') + '</td>' +
+        '<td>' + esc(e.company) + '<br><span class="muted" style="font-size:12px">' + esc([e.region, e.building].filter(Boolean).join(' · ') || '-') + '</span></td>' +
+        '<td>' + esc(e.pos || '-') + '</td><td class="mono">' + esc(e.hireDate || '-') + '</td>' +
+        '<td>' + (c ? '<span class="ct-status ct-done">작성완료</span><br><span class="muted" style="font-size:12px">' + esc(c.templateName || '') + ' · ' + esc(fmtTime(c.updatedAt)) + '</span>' : '<span class="ct-status ct-none">미작성</span>') + '</td>' +
+        '<td style="white-space:nowrap"><button class="small" onclick="openContractModal(\'' + e.id + '\',' + (c ? '\'' + c.id + '\'' : 'null') + ')">' + (c ? '계약서 수정' : '근로계약서 작성') + '</button> ' +
+        (c ? '<button class="small" onclick="window.open(\'' + c.url + '\',\'_blank\')">인쇄 / PDF</button> ' : '') + '</td></tr>';
+    }).join('') + '</table></div>';
+}
+function ctYearChanged() { ctYear = $('ctYear').value; renderContracts(); }
+function defaultDutiesClient(pos) {
+  var p = String(pos || '');
+  if (/소장|과장|주임|대리|팀장|관리/.test(p)) return '① 관리소장 업무(건물관리·시설점검·입주민 응대 등) ② 건물 외곽 및 재활용장 청소 ③ 기타 건물관리와 관련된 제반업무';
+  if (/경비|기사|주차|단속/.test(p)) return '① 주차장 및 주차관리 ② 주차장 및 주차장 입구 청소 ③ 건물 순찰 및 방범·방화 업무';
+  if (/미화|청소/.test(p)) return '① 건물 청소';
+  return '① 건물 관리 업무';
+}
+function openContractModal(empId, contractId) {
+  var e = adminData.employees.filter(function (x) { return String(x.id) === String(empId) })[0];
+  if (!e) { toast('직원 정보를 찾을 수 없습니다.'); return }
+  var st = adminData.settings || {};
+  var c = contractId ? (adminData.contracts || []).filter(function (x) { return x.id === contractId })[0] : null;
+  var d = (c && c.data) || {};
+  $('ctId').value = c ? c.id : ''; $('ctEmpId').value = empId;
+  $('ctWorker').value = e.name + ' (' + e.user + ') · ' + e.company;
+  $('ctFormYear').value = (c && c.year) || ctYear || defaultContractYear();
+  $('ctTemplate').value = (c && c.templateType) || (e.workType === '무기직' ? 'open' : (e.workType === '초단시간' ? 'short' : 'fixed'));
+  $('ctEmployerName').value = d.employerName || e.company || st.company || '';
+  $('ctCeo').value = d.ceoName || st.employerCeo || '';
+  $('ctEmployerAddr').value = d.employerAddr || st.employerAddr || '';
+  $('ctWorkerName').value = d.workerName || e.name || '';
+  $('ctBirth').value = d.birthDate || e.birthDate || '';
+  $('ctRrn').value = '';
+  $('ctWorkerAddr').value = d.workerAddr || e.address || '';
+  $('ctWorkerPhone').value = d.workerPhone || e.phone || '';
+  $('ctStart').value = d.contractStart || e.contractStart || e.hireDate || '';
+  $('ctEnd').value = d.contractEnd || e.contractEnd || '';
+  $('ctWorkplace').value = d.workplace || e.building || e.dept || '';
+  $('ctPayDay').value = d.payDay || e.payDay || '익월 5일';
+  $('ctDate').value = d.date || todayStr();
+  $('ctDuties').value = d.duties || defaultDutiesClient(e.pos);
+  $('ctMsg').textContent = ''; $('ctNote').value = d.note || '';
+  var wage = (Number(e.basePay) || 0) + (Number(e.mealPay) || 0) + (Number(e.otherPay) || 0);
+  $('ctTotalWage').value = d.totalWage || formatMoney(wage) || '';
+  $('ctRows').querySelectorAll('.ct-row:not(.ct-head)').forEach(function (n) { n.remove() });
+  if (d.workRows && d.workRows.length) d.workRows.forEach(function (w) { addContractRow(w) });
+  else addContractRow({ day: e.workDays || '평일', time: e.workHours || '', breakH: '', workH: '', hourly: '', wage: formatMoney(wage) });
+  ctTemplateChanged();
+  $('contractModal').style.display = 'flex'; document.body.style.overflow = 'hidden';
+  try { $('contractModal').scrollTop = 0 } catch (er) { }
+}
+function addContractRow(w) {
+  w = w || {};
+  var div = document.createElement('div'); div.className = 'ct-row';
+  div.innerHTML = '<input class="ct-day" placeholder="평일" value="' + esc(w.day || '') + '">' +
+    '<input class="ct-time" placeholder="08:00~14:00" value="' + esc(w.time || '') + '">' +
+    '<input class="ct-break" placeholder="1.0" value="' + esc(w.breakH || '') + '">' +
+    '<input class="ct-wh" placeholder="5.0" value="' + esc(w.workH || '') + '">' +
+    '<input class="ct-hourly" placeholder="10,700" value="' + esc(w.hourly || '') + '">' +
+    '<input class="ct-wage" placeholder="1,400,000" value="' + esc(w.wage || '') + '">' +
+    '<button type="button" class="small danger" onclick="this.parentNode.remove();">삭제</button>';
+  $('ctRows').appendChild(div);
+}
+function ctTemplateChanged() { var open = $('ctTemplate').value === 'open'; $('ctEndWrap').style.display = open ? 'none' : ''; }
+function closeContractModal() { $('contractModal').style.display = 'none'; document.body.style.overflow = ''; }
+function collectContractRows() {
+  var out = []; document.querySelectorAll('#ctRows .ct-row:not(.ct-head)').forEach(function (r) {
+    var o = { day: r.querySelector('.ct-day').value.trim(), time: r.querySelector('.ct-time').value.trim(), breakH: r.querySelector('.ct-break').value.trim(),
+      workH: r.querySelector('.ct-wh').value.trim(), hourly: r.querySelector('.ct-hourly').value.trim(), wage: r.querySelector('.ct-wage').value.trim() };
+    if (o.day || o.time || o.wage) out.push(o);
+  });
+  return out;
+}
+function saveContractDoc(doPrint) {
+  var rrn = $('ctRrn') ? $('ctRrn').value.trim() : '';
+  var data = { employerName: $('ctEmployerName').value.trim(), ceoName: $('ctCeo').value.trim(), employerAddr: $('ctEmployerAddr').value.trim(),
+    workerName: $('ctWorkerName').value.trim(), birthDate: $('ctBirth').value, workerAddr: $('ctWorkerAddr').value.trim(), workerPhone: $('ctWorkerPhone').value.trim(),
+    contractStart: $('ctStart').value, contractEnd: $('ctTemplate').value === 'open' ? '' : $('ctEnd').value,
+    workplace: $('ctWorkplace').value.trim(), duties: $('ctDuties').value.trim(), workRows: collectContractRows(), totalWage: $('ctTotalWage').value.trim(),
+    payDay: $('ctPayDay').value.trim(), date: $('ctDate').value, note: $('ctNote').value.trim() };
+  // 주민등록번호(rrn)는 서버로 보내지 않는다. 인쇄 직전 화면에만 URL 조각(#rrn=)으로 넘긴다.
+  $('ctMsg').textContent = '저장 중…';
+  var pw = doPrint ? window.open('about:blank', '_blank') : null;
+  api('contractSave', { token: token, id: $('ctId').value || '', empId: $('ctEmpId').value, year: $('ctFormYear').value, templateType: $('ctTemplate').value, data: data }).then(function (r) {
+    $('ctMsg').textContent = '저장했습니다.';
+    if ($('ctRrn')) $('ctRrn').value = '';
+    closeContractModal();
+    var target = r.url + (rrn ? ('#rrn=' + encodeURIComponent(rrn)) : '');
+    if (doPrint) { if (pw) { try { pw.location = target } catch (e) { window.open(target, '_blank') } } else window.open(target, '_blank'); }
+    toast('근로계약서를 저장했습니다.');
+    loadAdmin();
+  }).catch(function (e) { if (pw) { try { pw.close() } catch (x) { } } $('ctMsg').textContent = e.message; toast(e.message) });
+}
+
+/* ===== 10월(2차) 사용일 랜덤 지정 ===== */
+function rndYears() { var cy = new Date().getFullYear(); return [String(cy + 1), String(cy), String(cy - 1)]; }
+function rndFillForYear() {
+  var y = $('rndYear').value;
+  $('rndStart').value = y + '-10-31'; $('rndEnd').value = y + '-12-31';
+  $('rndHolidays').value = (HOLIDAY_DEFAULTS[y] || []).join('\n');
+}
+function initRandomForm() {
+  var sel = $('rndYear'); if (!sel) return;
+  if (!sel.options.length) {
+    sel.innerHTML = rndYears().map(function (y) { return '<option>' + y + '</option>' }).join('');
+    rndFillForYear();
+  }
+}
+function rndYearChanged() { rndFillForYear(); $('rndList').innerHTML = ''; $('rndSummary').innerHTML = ''; $('rndCommitBtn').style.display = 'none'; rndData = null; $('rndMsg').textContent = ''; }
+function loadRandomPreview() {
+  var y = $('rndYear').value;
+  var hol = $('rndHolidays').value.split(/[\n,]/).map(function (s) { return s.trim() }).filter(Boolean);
+  $('rndMsg').textContent = '잔여 연차·대상자를 계산하는 중…';
+  api('promotionRandomAssign', { token: token, year: y, startDate: $('rndStart').value, endDate: $('rndEnd').value, holidays: hol, excludeWeekends: $('rndNoWeekend').checked }).then(function (r) {
+    rndData = r; renderRandomPreview(r);
+    $('rndMsg').textContent = '미리보기 완료 — 날짜를 직접 고친 뒤 [확정 저장]을 누르세요.';
+  }).catch(function (e) { $('rndMsg').textContent = e.message; toast(e.message) });
+}
+function renderRandomPreview(r) {
+  $('rndSummary').innerHTML = '<div class="promo-stats">' +
+    '<div class="pstat"><b>' + r.eligibleCount + '명</b><span>배정 대상(미제출·촉진 대상)</span></div>' +
+    '<div class="pstat"><b>' + r.totalDays + '일</b><span>배정 총 일수</span></div>' +
+    '<div class="pstat"><b>' + r.poolDays + '일</b><span>배정 가능 평일 (' + esc(r.range.startDate) + ' ~ ' + esc(r.range.endDate) + ')</span></div>' +
+    '<div class="pstat"><b>' + r.range.holidays.length + '일</b><span>제외 공휴일</span></div></div>' +
+    (r.skipped && r.skipped.length ? '<p style="color:#9a3412;font-weight:700">건너뜀: ' + r.skipped.map(function (x) { return esc(x.name) + '(' + esc(x.reason) + ')' }).join(', ') + '</p>' : '');
+  if (!r.assignments.length) { $('rndList').innerHTML = '<p class="muted">배정할 대상이 없습니다. (2차 사용일 지정 대상은 잔여 연차가 남은 재직·촉진 대상 직원입니다)</p>'; $('rndCommitBtn').style.display = 'none'; return }
+  $('rndCommitBtn').style.display = '';
+  $('rndList').innerHTML = '<div class="table-wrap"><table class="promo-table"><tr><th>성명</th><th>소속 · 지역 · 건물</th><th>잔여</th><th>배정 일수</th><th>배정 날짜 (직접 수정 가능)</th></tr>' +
+    r.assignments.map(function (a) {
+      return '<tr data-promo="' + esc(a.promoId) + '"><td><b>' + esc(a.name) + '</b><br><span class="muted" style="font-size:12px">' + esc(a.user) + '</span></td>' +
+        '<td class="wrap">' + esc(a.company) + '<br><span class="muted" style="font-size:12px">' + esc([a.region, a.building].filter(Boolean).join(' · ') || '-') + '</span></td>' +
+        '<td class="mono"><b>' + a.remain + '</b>일</td><td class="mono">' + a.totalDays + '일</td>' +
+        '<td class="wrap"><div class="rand-dates">' + a.dates.map(function (d) { return '<input type="date" class="rand-date" data-days="' + d.days + '" value="' + esc(d.date) + '">' + (d.days === 0.5 ? '<span class="half">반차</span>' : '') }).join('') + '</div></td></tr>';
+    }).join('') + '</table></div>';
+}
+function commitRandomAssign() {
+  if (!rndData || !rndData.assignments || !rndData.assignments.length) { toast('먼저 랜덤 배정 미리보기를 해 주세요.'); return }
+  var assignments = [], missing = false;
+  document.querySelectorAll('#rndList tr[data-promo]').forEach(function (tr) {
+    var id = tr.getAttribute('data-promo');
+    var dates = []; tr.querySelectorAll('.rand-date').forEach(function (inp) {
+      if (!inp.value) { missing = true; return }
+      dates.push({ date: inp.value, days: Number(inp.getAttribute('data-days')) || 1 });
+    });
+    assignments.push({ promoId: id, dates: dates });
+  });
+  if (missing) { toast('비어 있는 날짜가 있습니다. 날짜를 채워 주세요.'); return }
+  if (!confirm('이 내용으로 2차 사용일 지정을 확정 저장할까요?\n· 대상 ' + assignments.length + '명\n· 총 ' + rndData.totalDays + '일\n\n저장하면 위 지정일이 2차 사용일 지정 통보서와 노무수령거부통지서 자동 판정에 반영됩니다.')) return;
+  $('rndMsg').textContent = '확정 저장 중…';
+  var rYear = $('rndYear').value;
+  var rDate = todayStr().slice(0, 4) === rYear ? todayStr() : ($('rndStart').value || (rYear + '-10-31'));
+  api('promotionRandomAssign', { token: token, year: rYear, commit: true, date: rDate, note: '10월 2차 사용일 랜덤 지정', assignments: assignments }).then(function (r) {
+    $('rndMsg').textContent = '확정 저장 완료: ' + r.saved + '명 · ' + r.totalDays + '일';
+    toast('2차 사용일 지정을 저장했습니다. (' + r.saved + '명)');
+    $('rndCommitBtn').style.display = 'none';
+    loadPromo(); loadRefusal();
+  }).catch(function (e) { $('rndMsg').textContent = '저장 실패: ' + e.message; toast(e.message) });
+}
+
+/* ===== 노무수령거부통지서 ===== */
+function loadRefusal() {
+  if (!token) return Promise.resolve();
+  var y = ($('rfYear') && $('rfYear').value) || '';
+  return api('refusalData', { token: token, year: y }).then(function (r) {
+    rfData = r;
+    var ys = (r.years || []).slice(); if (ys.indexOf(r.year) < 0) ys.unshift(r.year);
+    $('rfYear').innerHTML = ys.map(function (v) { return '<option' + (v === r.year ? ' selected' : '') + '>' + esc(v) + '</option>' }).join('');
+    renderRefusal();
+    if ($('mailTargets') && currentProg === 'leave' && leaveTab === 'mail') renderMailTargets();
+  }).catch(function (e) { toast('거부통지서 데이터를 불러오지 못했습니다: ' + e.message) });
+}
+function setRefusalView(v) { rfView = v; document.querySelectorAll('[data-rf-view]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-rf-view') === v) }); renderRefusal() }
+function rfFiltered() {
+  if (!rfData) return [];
+  var q = $('rfQ').value.trim();
+  return rfData.items.filter(function (it) {
+    if (rfView === 'today' && !it.impending) return false;
+    if (rfView === 'missing' && !it.missedDates.length) return false;
+    if (rfView === 'issued' && !(it.notice && !it.notice.sentAt)) return false;
+    if (rfView === 'sent' && !(it.notice && it.notice.sentAt)) return false;
+    if (q && (it.name + it.user + it.company + it.building + it.region).indexOf(q) < 0) return false;
+    return true;
+  });
+}
+function renderRefusal() {
+  if (!rfData) return;
+  var s = rfData.summary;
+  $('rfBadges').innerHTML = '<span class="pbadge orange">2차 지정 통보 대상 ' + s.total + '명</span>' +
+    '<span class="pbadge red">연차계 미제출 ' + s.missed + '명</span>' +
+    '<span class="pbadge ' + (s.impending ? 'red' : 'gray') + '">오늘/임박 대상 ' + s.impending + '명</span>' +
+    '<span class="pbadge ' + (s.issued ? 'orange' : 'gray') + '">발행완료 ' + s.issued + '건</span>' +
+    '<span class="pbadge ' + (s.sent ? 'green' : 'gray') + '">발송완료 ' + s.sent + '건</span>';
+  $('rfStats').innerHTML = [['총 대상', s.total], ['미제출', s.missed], ['오늘/임박', s.impending], ['발행완료', s.issued], ['발송완료', s.sent], ['이메일 누락', s.emailMissing]].map(function (x) { return '<div class="pstat"><b>' + x[1] + '</b><span>' + x[0] + '</span></div>' }).join('');
+  $('rfMissingEmail').innerHTML = s.emailMissing ? '<span class="pbadge red">⚠️ 이메일이 없는 직원 ' + s.emailMissing + '명 — 이메일 발송 전에 명부에서 이메일을 입력하세요. <button class="small" onclick="goProgram(\'hr\')">근로자 관리에서 입력</button></span>' : '';
+  var list = rfFiltered(); $('rfCount').textContent = '표시 ' + list.length + '명';
+  if (!list.length) { $('rfList').innerHTML = '<p class="muted">표시할 대상이 없습니다. (10월 랜덤 지정이나 2차 사용일 지정을 저장하면 여기에 자동으로 모입니다)</p>'; return }
+  $('rfList').innerHTML = '<div class="table-wrap"><table class="promo-table"><tr><th><input type="checkbox" aria-label="전체 선택" onclick="rfSelectAll(this.checked)"></th><th>성명</th><th>소속 · 건물</th><th>2차 지정일 / 연차계 제출</th><th>미제출일</th><th>상태</th><th>이메일</th><th>작업</th></tr>' +
+    list.map(function (it) {
+      var chips = it.dates.map(function (d) { return '<span class="ref-chip ' + (d.submitted ? 'ref-ok' : 'ref-miss') + (it.impendingDates.indexOf(d.date) >= 0 ? ' ref-now' : '') + '" title="' + (d.submitted ? ('연차계 ' + (d.reqStatus || '제출')) : '연차계 미제출') + '">' + esc(d.date.slice(5)) + (d.days === 0.5 ? '½' : '') + ' ' + (d.submitted ? '✓' : '✗') + '</span>' }).join('');
+      var n = it.notice;
+      var stChip = n ? (n.sentAt ? '<span class="chip green">발송완료</span><br><span class="muted" style="font-size:12px">' + esc(fmtTime(n.sentAt)) + '</span>' : (n.mailStatus === '실패' ? '<span class="chip red">발행완료 · 발송실패</span><br><span class="muted" style="font-size:12px">' + esc(n.mailError || '') + '</span>' : '<span class="chip amber">발행완료</span><br><span class="muted" style="font-size:12px">' + esc(fmtTime(n.issuedAt)) + '</span>')) : (it.missedDates.length ? '<span class="chip red">미제출</span>' : '<span class="chip green">제출완료</span>');
+      var em = it.email ? esc(it.email) : '<span class="chip red">이메일 누락</span>';
+      return '<tr><td><input type="checkbox" class="rf-cb" data-promo="' + esc(it.promoId) + '" data-notice="' + (n ? esc(n.id) : '') + '"></td>' +
+        '<td><b>' + esc(it.name) + '</b><br><span class="muted" style="font-size:12px">' + esc(it.user) + '</span></td>' +
+        '<td class="wrap">' + esc(it.company) + '<br><span class="muted" style="font-size:12px">' + esc([it.region, it.building].filter(Boolean).join(' · ') || '-') + '</span></td>' +
+        '<td class="wrap"><div class="ref-dates">' + chips + '</div></td>' +
+        '<td class="wrap" style="min-width:120px">' + (it.missedDates.length ? '<b style="color:#991b1b">' + it.missedDates.length + '일</b><br><span class="muted" style="font-size:12px">' + esc(it.missedDates.map(function (d) { return d.slice(5) }).join(', ')) + '</span>' : '<span class="muted">없음</span>') + '</td>' +
+        '<td>' + stChip + '</td><td>' + em + '</td>' +
+        '<td style="white-space:nowrap">' +
+        (n ? '<button class="small" onclick="window.open(\'' + n.url + '\',\'_blank\')">통지서 인쇄/PDF</button> ' : (it.missedDates.length ? '<button class="small good" onclick="issueRefusal(\'' + esc(it.promoId) + '\')">노무수령거부통지서 발행</button> ' : '')) +
+        (n ? '<button class="small" onclick="sendMailDoc(\'refusal\',\'' + n.id + '\')">이메일 발송</button> <button class="small" onclick="openMailPreview(\'refusal\',\'' + n.id + '\')">내용 복사</button>' : '') +
+        '</td></tr>';
+    }).join('') + '</table></div>';
+}
+function rfSelectAll(on) { document.querySelectorAll('#rfList .rf-cb').forEach(function (c) { c.checked = on }) }
+function rfSelectedPromoIds() { var out = []; document.querySelectorAll('#rfList .rf-cb:checked').forEach(function (c) { out.push(c.getAttribute('data-promo')) }); return out }
+function rfSelectedNoticeIds() { var out = []; document.querySelectorAll('#rfList .rf-cb:checked').forEach(function (c) { var id = c.getAttribute('data-notice'); if (id) out.push(id) }); return out }
+function issueRefusal(promoId, note) {
+  api('refusalIssue', { token: token, year: rfData ? rfData.year : '', promoId: promoId, note: note || '' }).then(function (r) {
+    if (r.issued) { toast('노무수령거부통지서를 발행했습니다.'); loadRefusal(); loadMailPanel(); }
+    else toast((r.skipped[0] && r.skipped[0].reason) || '발행할 대상이 아닙니다.');
+  }).catch(function (e) { toast(e.message) });
+}
+function issueRefusalBulk() {
+  var ids = rfSelectedPromoIds(); if (!ids.length) { toast('먼저 발행할 직원을 선택해 주세요.'); return }
+  if (!confirm('선택한 ' + ids.length + '명에게 노무수령거부통지서를 발행할까요?')) return;
+  api('refusalIssue', { token: token, year: rfData.year, promoIds: ids }).then(function (r) {
+    toast('노무수령거부통지서 ' + r.issued + '건 발행' + (r.skipped.length ? ' · 건너뜀 ' + r.skipped.length + '건' : ''));
+    loadRefusal(); loadMailPanel();
+  }).catch(function (e) { toast(e.message) });
+}
+function sendRefusalBulk() {
+  var ids = rfSelectedNoticeIds(); if (!ids.length) { toast('발송할 통지서(발행 완료)를 선택해 주세요.'); return }
+  if (!confirm('선택한 ' + ids.length + '건을 이메일로 발송할까요?')) return;
+  api('mailSendBulk', { token: token, docType: 'refusal', docIds: ids, origin: location.origin }).then(function (r) {
+    toast('이메일 발송: 성공 ' + r.sent + '건 · 실패 ' + r.failed + '건'); loadRefusal(); loadMailPanel();
+  }).catch(function (e) {
+    if (e.data && e.data.code === 'MAIL_NOT_CONFIGURED') { toast('이메일 발송 설정(RESEND_API_KEY)이 아직 연결되지 않았습니다'); }
+    else toast(e.message);
+  });
+}
+
+/* ===== 이메일 발송 관리 ===== */
+function loadMailPanel() {
+  if (!adminData) return;
+  var st = adminData.settings || {};
+  var on = !!st.mailConfigured;
+  $('mailStatusBadge').innerHTML = '<span class="mail-status ' + (on ? 'on' : 'off') + '">' + (on ? '✅ Resend 연결됨 · 이메일 발송 가능' : '⚠️ RESEND_API_KEY 미설정 · 이메일 발송 불가') + '</span>';
+  if ($('mailFrom')) $('mailFrom').value = st.mailFrom || '';
+  $('mailFromNote').textContent = st.mailFromEnv ? 'Worker 환경변수 MAIL_FROM 값이 우선 적용됩니다.' : '발신자 주소는 아래에서 저장할 수 있습니다. (Worker 환경변수 MAIL_FROM이 있으면 그 값이 우선)';
+  api('mailLogs', { token: token }).then(function (r) { mailLogs = r.logs || []; renderMailTargets(); renderMailLogs(); }).catch(function () { renderMailTargets(); renderMailLogs(); });
+}
+function mailSentFor(docType, docId) { return (mailLogs || []).some(function (l) { return l.docType === docType && String(l.docId) === String(docId) && l.status === '발송완료' }) }
+function renderMailTargets() {
+  var el = $('mailTargets'); if (!el) return;
+  if (!rfData) { el.innerHTML = '<p class="muted">거부통지서 데이터를 불러오는 중…</p>'; return }
+  var rows = [];
+  rfData.items.forEach(function (it) {
+    var n = it.notice;
+    if (n) rows.push({ docType: 'refusal', docId: n.id, name: it.name, user: it.user, building: it.building, email: it.email, emailMissing: it.emailMissing,
+      title: '노무수령거부통지서', sub: it.missedDates.length + '일 미제출 (' + it.missedDates.join(', ') + ')', sent: !!n.sentAt || mailSentFor('refusal', n.id),
+      url: n.url, issuePromo: '' });
+    else if (it.missedDates.length) rows.push({ docType: 'refusal', docId: '', name: it.name, user: it.user, building: it.building, email: it.email, emailMissing: it.emailMissing,
+      title: '노무수령거부통지서 (미발행)', sub: it.missedDates.length + '일 미제출 · 먼저 [노무수령거부통지서 발행]을 눌러 주세요', sent: false, url: '', issuePromo: it.promoId });
+    if (it.n2SavedAt) rows.push({ docType: 'notice2', docId: it.promoId, name: it.name, user: it.user, building: it.building, email: it.email, emailMissing: it.emailMissing,
+      title: '2차 사용일 지정 통보서', sub: '지정일 ' + it.dates.length + '일 (' + it.n2Date + ' 통보)', sent: mailSentFor('notice2', it.promoId), url: '/api/notice/' + it.promoId + '?stage=2', issuePromo: '' });
+  });
+  if (!rows.length) { el.innerHTML = '<p class="muted">발송할 서류가 없습니다. (2차 사용일 지정을 저장하면 2차 지정통보서와 미제출 거부통지서가 여기에 모입니다)</p>'; return }
+  el.innerHTML = '<div class="table-wrap"><table class="promo-table"><tr><th>서류</th><th>성명</th><th>받는 이메일</th><th>내용</th><th>발송 상태</th><th>작업</th></tr>' +
+    rows.map(function (x) {
+      var st = x.sent ? '<span class="chip green">발송완료</span>' : (x.emailMissing ? '<span class="chip red">이메일 누락</span>' : '<span class="chip amber">미발송</span>');
+      var btns = '';
+      if (x.docId) {
+        btns += '<button class="small" onclick="sendMailDoc(\'' + x.docType + '\',\'' + x.docId + '\')">이메일 발송</button> ' +
+          '<button class="small" onclick="openMailPreview(\'' + x.docType + '\',\'' + x.docId + '\')">내용 복사</button> ' +
+          '<button class="small" onclick="window.open(\'' + x.url + '\',\'_blank\')">인쇄/PDF</button>';
+      } else if (x.issuePromo) { btns += '<button class="small good" onclick="issueRefusal(\'' + x.issuePromo + '\')">노무수령거부통지서 발행</button>'; }
+      if (x.emailMissing && x.issuePromo === '' && x.docId) btns += ' <button class="small" onclick="goProgram(\'hr\')">근로자 관리에서 입력</button>';
+      return '<tr><td><b>' + esc(x.title) + '</b></td><td>' + esc(x.name) + '<br><span class="muted" style="font-size:12px">' + esc(x.user) + '</span></td>' +
+        '<td>' + esc(x.email || '-') + '</td><td class="wrap">' + esc(x.sub) + '</td><td>' + st + '</td><td style="white-space:nowrap">' + btns + '</td></tr>';
+    }).join('') + '</table></div>';
+}
+function renderMailLogs() {
+  var el = $('mailLogList'); if (!el) return;
+  var logs = mailLogs || [];
+  if (!logs.length) { el.innerHTML = '<p class="muted">아직 이메일 발송 기록이 없습니다.</p>'; return }
+  el.innerHTML = '<div class="table-wrap"><table class="promo-table"><tr><th>발송 일시</th><th>받는 사람</th><th>서류</th><th>제목</th><th>상태</th><th>공급자 ID</th><th>오류</th></tr>' +
+    logs.map(function (l) {
+      var t = l.docType === 'refusal' ? '노무수령거부통지서' : (l.docType === 'notice2' ? '2차 지정통보서' : '1차 촉구서');
+      return '<tr><td class="mono">' + esc(fmtTime(l.sentAt) || '-') + '</td><td>' + esc(l.toEmail) + '</td><td>' + esc(t) + '</td><td class="wrap">' + esc(l.subject) + '</td>' +
+        '<td>' + (l.status === '발송완료' ? '<span class="chip green">발송완료</span>' : '<span class="chip red">' + esc(l.status || '실패') + '</span>') + '</td><td>' + esc(l.providerId || '-') + '</td><td class="wrap">' + esc(l.error || '') + '</td></tr>';
+    }).join('') + '</table></div>';
+}
+function saveMailConfig() {
+  $('mailCfgMsg').textContent = '저장 중…';
+  api('adminSettings', { token: token, mailFrom: $('mailFrom').value.trim() }).then(function () {
+    $('mailCfgMsg').textContent = '저장했습니다.'; toast('발신자 주소를 저장했습니다.'); loadAdmin();
+  }).catch(function (e) { $('mailCfgMsg').textContent = e.message });
+}
+function sendMailDoc(docType, docId) {
+  toast('이메일 발송 중…');
+  api('mailSend', { token: token, docType: docType, docId: docId, origin: location.origin }).then(function (r) {
+    toast(r.to + '로 이메일을 발송했습니다.');
+    if (docType === 'refusal') loadRefusal(); loadMailPanel();
+  }).catch(function (e) {
+    if (e.data && e.data.code === 'MAIL_NOT_CONFIGURED') {
+      toast('이메일 발송 설정(RESEND_API_KEY)이 아직 연결되지 않았습니다');
+      if (e.data.preview) showMailPreview(e.data.preview, '⚠️ 이메일 발송 설정(RESEND_API_KEY)이 아직 연결되지 않았습니다. 아래 제목·본문을 복사해 메일·문자로 보내거나 [서류 열기 · 인쇄/PDF]로 출력하세요.');
+      else openMailPreview(docType, docId);
+    } else if (e.data && e.data.preview) { showMailPreview(e.data.preview, '이메일을 보내지 못했습니다: ' + e.message); toast(e.message); }
+    else toast(e.message);
+  });
+}
+function openMailPreview(docType, docId) {
+  api('mailPreview', { token: token, docType: docType, docId: docId, origin: location.origin }).then(function (r) {
+    showMailPreview(r, r.mailConfigured ? '이메일 발송 설정이 연결되어 있습니다. [이메일 발송]으로 바로 보내거나 아래 내용을 복사할 수 있습니다.' : '이메일 발송 설정(RESEND_API_KEY)이 아직 연결되지 않았습니다. 아래 제목·본문을 복사해 보내세요.');
+  }).catch(function (e) { toast(e.message) });
+}
+function showMailPreview(p, note) {
+  mailPreviewCtx = p;
+  $('mpNote').textContent = note || '';
+  $('mpTo').value = p.to || ''; $('mpSubject').value = p.subject || ''; $('mpBody').textContent = p.text || '';
+  $('mailPreviewModal').style.display = 'flex'; document.body.style.overflow = 'hidden';
+}
+function closeMailPreview() { $('mailPreviewModal').style.display = 'none'; document.body.style.overflow = ''; }
+function copyMailField(id, label) {
+  var el = $(id); var val = id === 'mpBody' ? el.textContent : el.value;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(val).then(function () { toast(label + '을 복사했습니다.') }).catch(function () { fallbackCopy(val, label) });
+  } else fallbackCopy(val, label);
+}
+function fallbackCopy(val, label) {
+  var ta = document.createElement('textarea'); ta.value = val; document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); toast(label + '을 복사했습니다.'); } catch (e) { toast('복사가 안 되면 본문을 직접 선택해 복사해 주세요.'); }
+  ta.remove();
+}
+function openMailPrint() { if (mailPreviewCtx && mailPreviewCtx.printUrl) window.open(mailPreviewCtx.printUrl, '_blank'); }
+
+/* ===== 직원 본인 서류(계약서·거부통지서) ===== */
+function renderEmpDocs(r) {
+  var cts = r.contracts || [], rfs = r.refusals || [];
+  var card = $('empDocsCard'); if (!card) return;
+  if (!cts.length && !rfs.length) { card.style.display = 'none'; return }
+  card.style.display = '';
+  var h = '';
+  if (cts.length) h += '<b>근로계약서</b>' + cts.map(function (c) { return '<div class="doc-link-row"><span>' + esc(c.year) + '년 · ' + esc(c.templateName || '근로계약서') + ' <span class="muted" style="font-size:12px">' + esc(fmtTime(c.createdAt)) + '</span></span><span style="flex:1"></span><button class="small" onclick="window.open(\'' + c.url + '\',\'_blank\')">보기 · 인쇄/PDF</button></div>' }).join('');
+  if (rfs.length) h += '<b style="display:block;margin-top:8px">노무수령거부통지서</b>' + rfs.map(function (x) { return '<div class="doc-link-row"><span>' + esc(x.year) + '년 · 노무수령거부통지서 <span class="muted" style="font-size:12px">' + esc(fmtTime(x.issuedAt)) + '</span></span><span style="flex:1"></span><button class="small" onclick="window.open(\'' + x.url + '\',\'_blank\')">보기 · 인쇄/PDF</button></div>' }).join('');
+  $('empDocs').innerHTML = h;
+}
 
 /* 미리보기용 가짜 데이터 (실제 배포에서는 사용되지 않음, 실명 없음) */
 function demoApi(action,p){
