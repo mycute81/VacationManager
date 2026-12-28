@@ -44,8 +44,8 @@ const SIGN_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAf
 // ---------- 0. 화면·버전 정적 확인 ----------
 const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
 const wsrc = readFileSync(new URL('../src/worker.js', import.meta.url), 'utf8');
-check('버전 문자열 일치(worker/index/meta)', wsrc.includes("const APP_VERSION = '1.2.0'")
-  && html.includes("var APP_VERSION = '1.2.0'") && html.includes('<meta name="app-version" content="1.2.0">'));
+check('버전 문자열 일치(worker/index/meta)', wsrc.includes("const APP_VERSION = '1.2.1'")
+  && html.includes("var APP_VERSION = '1.2.1'") && html.includes('<meta name="app-version" content="1.2.1">'));
 for (const token of ['data-admin-tab-btn="promo"', 'id="cardPromo"', 'id="cardPromoRegion"', 'id="promoModal"', 'id="empPromoCard"',
   'id="backupBtn"', 'id="restoreFile"', 'id="updateBtn"', 'id="verBadge"', 'id="mRegion"', 'id="mHire"', 'id="mExempt"',
   'function downloadBackup', 'function previewRestore', 'function runRestore', 'function checkUpdate', 'function hardReload',
@@ -388,7 +388,7 @@ globalThis.fetch = async () => {
 };
 const v2 = await req('GET', '/api/version');
 globalThis.fetch = realFetch;
-check('업데이트 API: 버전·빌드·저장소', v1.status === 200 && v1.body.version === '1.2.0' && !!v1.body.build && v1.body.repo === 'mycute81/VacationManager');
+check('업데이트 API: 버전·빌드·저장소', v1.status === 200 && v1.body.version === '1.2.1' && !!v1.body.build && v1.body.repo === 'mycute81/VacationManager');
 check('업데이트 API: GitHub 실패해도 로컬 버전만으로 정상 응답', v1.body.ok === true && v1.body.github.latest === null && !!v1.body.github.error, JSON.stringify(v1.body));
 check('업데이트 API: GitHub 최신 릴리즈·다운로드 자산', v2.body.github.latest && v2.body.github.latest.tag === 'v9.9.9'
   && v2.body.github.latest.assets[0].name === 'VacationManager-setup.exe' && ghCalls === 1, JSON.stringify(v2.body.github));

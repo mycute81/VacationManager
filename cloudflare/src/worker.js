@@ -4,8 +4,8 @@ const enc = new TextEncoder();
 const hex = (buf) => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 const randHex = (n = 16) => hex(crypto.getRandomValues(new Uint8Array(n)).buffer);
 // 앱 버전(화면 하단/헤더 표시 및 업데이트 확인용). 기능이 바뀌면 index.html의 APP_VERSION과 함께 올린다.
-const APP_VERSION = '1.2.0';
-const APP_BUILD = 'cloudflare-2026-12-28a';
+const APP_VERSION = '1.2.1';
+const APP_BUILD = 'cloudflare-2026-12-28b';
 const RELEASE_REPO = 'mycute81/VacationManager';
 // 한국 시간(KST) 기준 오늘 날짜 YYYY-MM-DD
 const kstToday = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
@@ -976,25 +976,77 @@ ${qrBox}
 </div></body></html>`;
 }
 
-// ---------- 근로계약서 자동 작성 (우진디엠씨 실제 근로계약서 HWP 양식 구조·조항 기반 3종) ----------
-// 원본 HWP의 항목 구조와 표준 문구만 반영했고, 실제 직원 개인정보는 넣지 않는다(명부의 직원 값으로 자동 채움).
+// ---------- 근로계약서 자동 작성 (우진디엠씨 실제 근로계약서 HWP 양식 구조·조항 기반 3종 + v1.2.1 옵션 확장) ----------
+// 원본 HWP(실계약 542건 + 마스터 양식)의 항목 구조와 표준 문구만 반영했고, 실제 직원 개인정보는 넣지 않는다(명부의 직원 값으로 자동 채움).
+// v1.2.1: 실물 원문 7종 업무내용 프리셋·업무내용 변경권 3변형·연차휴가 5변형(초단 법령 기준 강제)·임금표 별도행·정산문구·고용승계·
+//         근로장소 3변형·주휴일 일수·임금 유의사항 2종(표준 6항/임원·법무 5항)·해지사유 3종·준용·휴일·휴가 특약·전자문서/모바일 전자서명 동의.
+//         안전 기준: '도급계약 해지 즉시 당연해지'와 '손해배상 급여 50% 공제(미지급)' 조항은 기본 OFF(선택 체크 시에만 포함 + 경고 배지).
 const CONTRACT_TEMPLATES = [
   { id: 'fixed', name: '기간제 근로계약서' },
   { id: 'open', name: '무기직(정규직) 근로계약서' },
   { id: 'short', name: '초단시간 근로계약서' },
 ];
+const CONTRACT_PRESETS = [
+  { id: 'standard', name: '기본(표준)' },
+  { id: 'guard', name: '경비형' },
+  { id: 'exec', name: '임원·법무팀형' },
+];
+const CONTRACT_DUTY_PRESETS = [
+  { id: 'cleaning', name: '미화', duties: '① 건물 청소', change: 'standard' },
+  { id: 'manager', name: '소장', duties: '① 관리비 부과/징수 ② 미화원 관리 감독 ③ 전기수도 계량기 검침 ④ 시설물 점검 ⑤ 건물 외곽 및 주차장 청소 ⑥ 기타 건물관리와 관련된 제반 업무', change: 'standard' },
+  { id: 'parking', name: '주차', duties: '① 주차관리 및 청소', change: 'parking' },
+  { id: 'assistant', name: '관리소장 보조', duties: '① 관리소장 업무보조 ② 건물 외곽 및 재활용장 청소 ③ 기타 건물관리와 관련된 제반업무', change: 'standard' },
+  { id: 'accounting', name: '경리', duties: '① 관리비 산출 및 기타 경리업무', change: 'standard' },
+  { id: 'legal', name: '법무', duties: '① 미납관리비 관련업무 ② 법무에 관련한 전반적인 업무 ③소송 및 법원 관련 업무', change: 'exec' },
+  { id: 'guard', name: '경비', duties: '① 시설물 경비', change: 'standard' },
+];
+const CONTRACT_DUTY_CHANGES = ['standard', 'parking', 'exec'];
+const CONTRACT_DUTY_CHANGE_TEXT = {
+  standard: '“갑”은 필요시 “을”의 업무내용을 변경할 수 있으며,“을”은 “갑”의 지시에 따라야 한다.',
+  parking: '“갑”은 필요시 “을”의 근무 장소 및 관리건물을 변경하거나 상기 이외의 관리와 관련한 제반 업무를 “을”에게 부과할 수 있으며, “을”은 “갑”의 지시에 따라야 한다.',
+  exec: '“갑”은 필요시 “을”의 근무 장소 및 관련업무를 변경하거나 상기 이외의 관리와 관련한 제반 업무를 “을”에게 부과할 수 있으며, “을”은 “갑”의 지시에 따라야 한다.',
+};
+const CONTRACT_LEAVE_TYPES = ['promote', 'general', 'pay_included', 'pay_semiannual', 'none_short'];
+const CONTRACT_LEAVE_TEXT = {
+  promote: '근로기준법에 따른 법령에 따라 부과한다.(연차사용촉진제도 시행)',
+  general: '근로기준법에 따른 법령에 따라 부과한다.',
+  pay_included: '근로기준법에 따른 법령에 따라 부과한다. (연차사용촉진제도를 시행중이나 업무 특성상 연차수당은 급여에 포함하여 지급한다.)',
+  pay_semiannual: '근로기준법에 따른 법령에 따라 부과한다.(미사용 연차수당은 상/하반기로 나누어 지급한다)',
+  none_short: '근로기준법에 따른 법령에 따라 주 15시간 미만 초단근로자인 경우 연차휴가 해당 없음을 확인한다.',
+};
+const CONTRACT_WORKPLACE_MODES = ['building', 'blank', 'company_assigned'];
+const CONTRACT_DISMISS_TYPES = ['standard', 'guard', 'exec'];
+const CONTRACT_WAGE_NOTE_TYPES = ['standard', 'exec'];
+const CONTRACT_RISK_WARNING = '법적 검토 필요: 부당해고·임금전액지급 위반 소지가 있어 노무사 확인 후 사용하세요.';
+const CONTRACT_WORKPLACE_CHANGE_NOTE = '※ 위 내용에도 불구하고 “갑”은 사업상 필요하다고 인정할 경우 “을”의 근무장소를 변경할 수 있고, “을”은 이에 대하여 이의를 제기하지 아니한다.';
+const CONTRACT_SETTLE_NOTE = '(근로시간 산정이 가능한 경우 수당을 정산)';
+const CONTRACT_ESIGN_TEXT = '본 계약은 전자문서로 작성·교부될 수 있으며, “갑”과 “을”은 전자문서 및 사내 시스템의 모바일 전자서명을 서면 교부·서명과 동일한 효력으로 인정한다.';
 const contractTemplateName = id => (CONTRACT_TEMPLATES.find(t => t.id === id) || CONTRACT_TEMPLATES[0]).name;
 const dotDate = v => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[1]}. ${m[2]}. ${m[3]}.` : ''; };
 const money = n => { const v = Math.round(Number(n) || 0); return v ? v.toLocaleString('en-US') : ''; };
-const defaultDuties = pos => {
+const contractBool = v => v === true || v === 'true' || v === 1 || v === '1' || v === 'on';
+const contractWageNum = v => Math.round(Number(String(v == null ? '' : v).replace(/[^0-9]/g, '')) || 0);
+const contractComma = n => Math.round(Number(n) || 0).toLocaleString('en-US');
+function recommendDutyPreset(pos) {
   const p = String(pos || '');
-  if (/소장|과장|주임|대리|팀장|관리/.test(p)) return '① 관리소장 업무(건물관리·시설점검·입주민 응대 등) ② 건물 외곽 및 재활용장 청소 ③ 기타 건물관리와 관련된 제반업무';
-  if (/경비|기사|주차|단속/.test(p)) return '① 주차장 및 주차관리 ② 주차장 및 주차장 입구 청소 ③ 건물 순찰 및 방범·방화 업무';
-  if (/미화|청소/.test(p)) return '① 건물 청소';
-  return '① 건물 관리 업무';
+  if (/법무/.test(p)) return 'legal';
+  if (/보조/.test(p)) return 'assistant';
+  if (/주차/.test(p)) return 'parking';
+  if (/경비|단속/.test(p)) return 'guard';
+  if (/경리|회계|총무|임원|이사|상무|전무|대표/.test(p)) return 'accounting';
+  if (/소장|과장|주임|대리|팀장|관리/.test(p)) return 'manager';
+  if (/미화|청소/.test(p)) return 'cleaning';
+  return '';
+}
+const defaultDuties = pos => {
+  const preset = CONTRACT_DUTY_PRESETS.find(x => x.id === recommendDutyPreset(pos));
+  return preset ? preset.duties : '① 건물 관리 업무';
 };
 function buildContractData(emp, templateType, set) {
   const totalWage = (Number(emp.base_pay) || 0) + (Number(emp.meal_pay) || 0) + (Number(emp.other_pay) || 0);
+  const isShortTpl = templateType === 'short';
+  const dutyId = recommendDutyPreset(emp.pos);
+  const dutyDef = CONTRACT_DUTY_PRESETS.find(x => x.id === dutyId);
   return {
     employerName: fullCompany(emp.company || set.company || ''),
     ceoName: set.employerCeo || '',
@@ -1006,12 +1058,29 @@ function buildContractData(emp, templateType, set) {
     contractStart: emp.contract_start || emp.hire_date || '',
     contractEnd: templateType === 'open' ? '' : (emp.contract_end || ''),
     workplace: emp.building || emp.dept || '',
-    duties: defaultDuties(emp.pos),
+    duties: dutyDef ? dutyDef.duties : '① 건물 관리 업무',
     workRows: [{ day: emp.work_days || '평일', time: emp.work_hours || '', breakH: '', workH: '', hourly: '', wage: money(totalWage) }],
     totalWage: money(totalWage),
     payDay: emp.pay_day || '익월 5일',
     date: kstToday(),
     note: '',
+    // v1.2.1 옵션 기본값 — 실계약서 실물 기준, 위험 조항은 언제나 기본 OFF
+    dutyPreset: dutyId || 'custom',
+    dutiesChange: dutyDef ? dutyDef.change : 'standard',
+    leaveType: isShortTpl ? 'none_short' : 'promote',
+    wageNoteType: 'standard',
+    settleNote: false,
+    succession: false,
+    successionCompany: '',
+    workplaceMode: 'building',
+    weeklyHolidayDays: 1,
+    dismissType: 'standard',
+    includeContractTermination: false,
+    includeWageDeduction50: false,
+    junyong: false,
+    specialNote: '',
+    eSign: true,
+    wageComponents: [],
   };
 }
 const CONTRACT_CSS = `
@@ -1021,6 +1090,7 @@ body{font-family:"Gulim","굴림","Noto Sans KR","NanumGothic","Malgun Gothic","
 .toolbar{max-width:210mm;margin:12px auto 0;padding:0 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .toolbar button{padding:12px 22px;font-size:16px;font-weight:700;cursor:pointer;border-radius:10px;border:1px solid #0369a1;background:#0369a1;color:#fff;min-height:48px}
 .toolbar .hint{font-size:12.5px;color:#475569}
+.toolbar .warn{font-size:12.5px;color:#b91c1c;font-weight:700}
 .sheet{background:#fff;width:210mm;max-width:calc(100% - 20px);min-height:297mm;margin:12px auto 24px;padding:9mm 12mm 8mm;box-shadow:0 2px 14px rgba(0,0,0,.14);display:flex;flex-direction:column}
 h1{font-size:26px;font-weight:800;text-align:center;letter-spacing:10px;text-indent:10px;margin:0 0 3.5mm}
 .scroll{width:100%}
@@ -1034,6 +1104,8 @@ th,td.lbl{background:#f1f3f8;text-align:center;font-weight:700}
 .notes p{margin:0 0 1px}
 .work td,.work th{text-align:center}
 .sum th,.sum td{font-weight:700;text-align:center}
+.wcomp td.wlbl{text-align:center;font-weight:700;background:#f8fafc}
+.wcomp td.wc{text-align:center;font-weight:700}
 .dlaw{text-align:left;padding:2.5px 5px}
 .foot{margin-top:auto;padding-top:4mm}
 .foot .date{text-align:center;font-size:12px;margin-bottom:3.2mm}
@@ -1045,7 +1117,12 @@ th,td.lbl{background:#f1f3f8;text-align:center;font-weight:700}
 @media print{
  body{background:#fff}
  .toolbar{display:none}
- .sheet{width:210mm;min-height:295mm;max-width:none;margin:0;box-shadow:none;padding:9mm 12mm 8mm;page-break-after:avoid}
+ .sheet{width:210mm;min-height:283mm;max-width:none;margin:0;box-shadow:none;padding:7mm 11mm 6mm;page-break-after:avoid}
+ h1{font-size:24px;margin:0 0 2.4mm}
+ th,td{padding:1.6px 4px;font-size:10.5px;line-height:1.34}
+ .notes{font-size:9.4px;line-height:1.36}
+ .foot{padding-top:2.5mm}
+ .foot .date{margin-bottom:2mm}
  tr{page-break-inside:avoid}
 }
 @media(max-width:700px){
@@ -1059,28 +1136,104 @@ th,td.lbl{background:#f1f3f8;text-align:center;font-weight:700}
 function contractHtml(c, origin) {
   const d = c.data || {};
   const tpl = c.template_type || 'fixed';
-  const isOpen = tpl === 'open', isShort = tpl === 'short';
+  const isOpen = tpl === 'open', isShortTpl = tpl === 'short';
+  // --- v1.2.1 옵션 해석: v1.2.0 저장분(필드 없음)은 기존 문구 그대로 나오도록 기본값 처리 ---
+  let leaveType = CONTRACT_LEAVE_TYPES.includes(d.leaveType) ? d.leaveType : (isShortTpl ? 'none_short' : 'promote');
+  if (isShortTpl) leaveType = 'none_short'; // 초단시간(주 15시간 미만)은 법령 기준 강제 — 연차 부과·촉진 문구와 모순 금지
+  const isShortLaw = isShortTpl || leaveType === 'none_short';
+  const workplaceMode = CONTRACT_WORKPLACE_MODES.includes(d.workplaceMode) ? d.workplaceMode : 'building';
+  const dismissType = CONTRACT_DISMISS_TYPES.includes(d.dismissType) ? d.dismissType : 'standard';
+  const wageNoteType = CONTRACT_WAGE_NOTE_TYPES.includes(d.wageNoteType) ? d.wageNoteType : 'standard';
+  const dutiesChange = CONTRACT_DUTY_CHANGES.includes(d.dutiesChange) ? d.dutiesChange : 'standard';
+  const settleNote = !!d.settleNote;
+  const succession = !!d.succession;
+  const successionCompany = escHtml(String(d.successionCompany || '').trim());
+  const includeContractTermination = !!d.includeContractTermination;
+  const includeWageDeduction50 = !!d.includeWageDeduction50;
+  const junyong = !!d.junyong;
+  const eSign = d.eSign === undefined ? false : !!d.eSign; // 새 계약서는 buildContractData에서 true로 저장(기본 ON), 구버전 저장분은 원문 유지
+  const specialNote = String(d.specialNote || '').trim();
+  const weeklyHol = Math.min(7, Math.max(1, Math.round(Number(d.weeklyHolidayDays) || 1)));
+  const riskIncluded = (includeContractTermination && (dismissType === 'guard' || dismissType === 'exec')) || includeWageDeduction50;
   const startDot = dotDate(d.contractStart), endDot = dotDate(d.contractEnd);
   const dateDot = dotDate(d.date || c.updated_at || kstToday()) || '';
   const rows = (Array.isArray(d.workRows) && d.workRows.length ? d.workRows : [{ day: '', time: '', breakH: '', workH: '', hourly: '', wage: '' }]);
-  const workRows = rows.map(w => `<tr><td>${escHtml(w.day || '')}</td><td>${escHtml(w.time || '')}</td><td>${escHtml(w.breakH || '')}</td><td>${escHtml(w.workH || '')}</td><td>${escHtml(w.hourly || '')}</td><td>${escHtml(w.wage || '')}</td></tr>`).join('');
+  const workRows = rows.map(w => `<tr><td class="c">${escHtml(w.day || '')}</td><td class="c">${escHtml(w.time || '')}</td><td class="c">${escHtml(w.breakH || '')}</td><td class="c">${escHtml(w.workH || '')}</td><td class="c">${escHtml(w.hourly || '')}</td><td class="c">${escHtml(w.wage || '')}</td></tr>`).join('');
+  // 임금표 별도행: 기본급·식대·유류비·연차수당·기타수당 등 — 빈 0원 행은 인쇄에서 숨김
+  const comps = (Array.isArray(d.wageComponents) ? d.wageComponents : []).map(x => ({
+    label: String((x && x.label) || '').trim(),
+    amount: contractWageNum(x && x.amount),
+  })).filter(x => x.label && x.amount > 0);
+  const compRows = comps.map(x => `<tr class="wcomp"><td colspan="5" class="wlbl">${escHtml(x.label)}</td><td class="wc">${contractComma(x.amount)}원</td></tr>`).join('');
+  const compSum = comps.reduce((s, x) => s + x.amount, 0);
+  const totalWageHtml = d.totalWage ? (escHtml(d.totalWage) + '원') : (compSum ? (contractComma(compSum) + '원') : '');
   const period = isOpen
     ? '① 기간의 정함이 없는 근로계약으로 한다.<br>② “을”이 사업장의 준수사항을 위반하거나 “갑”의 취업규칙을 위반하여 근로관계를 유지하는 것이 현저히 곤란한 경우 계약을 해지할 수 있다.'
     : `① ${escHtml(startDot)} ~ ${escHtml(endDot)}<br>② 상기의 기간에도 불구 “을”이 사업장의 준수사항을 위반하거나 “갑”의 취업규칙을 위반하여 근로관계를 유지하는 것이 현저히 곤란한 경우 상기 기간에도 불구하고 계약을 해지할 수 있다.`;
-  const holiday = isShort
-    ? '① 법정유급휴일 : 주휴일(매주 일요일), 근로자의 날(5월1일)<br>② 연차휴가 : 근로기준법에 따른 법령에 따라 주 15시간 미만 초단근로자인 경우 연차휴가 해당 없음을 확인한다.'
-    : '① 법정유급휴일 : 주휴일(매주 일요일), 근로자의 날(5월1일)<br>② 연차휴가 : 근로기준법에 따른 법령에 따라 부과한다. (연차사용촉진제도 시행)';
-  const retire = (isShort
+  const workplaceHtml = workplaceMode === 'company_assigned'
+    ? '회사가 지정하는 곳으로 하며 이에 이의제기시 본 계약은 자동 해지되는 것으로 함.'
+    : (workplaceMode === 'blank'
+      ? CONTRACT_WORKPLACE_CHANGE_NOTE
+      : `근무 장소는 “갑”의 사업장 내 (&nbsp;&nbsp;<b>${escHtml(d.workplace || '')}</b>&nbsp;&nbsp;)에서 하되,<br>${CONTRACT_WORKPLACE_CHANGE_NOTE}`);
+  const dutiesHtml = `${escHtml(d.duties || '').replace(/\n/g, '<br>')}<br>${escHtml(CONTRACT_DUTY_CHANGE_TEXT[dutiesChange])}`;
+  const weeklyTxt = weeklyHol >= 2 ? `주휴일(매주 ${weeklyHol}일)` : '주휴일(매주 일요일)';
+  let holiday = `① 법정유급휴일 : ${weeklyTxt}, 근로자의 날(5월1일)<br>② 연차휴가: ${escHtml(CONTRACT_LEAVE_TEXT[leaveType])}`;
+  if (specialNote) holiday += `<br>${/^[-※]/.test(specialNote) ? '' : '- '}${escHtml(specialNote)}`;
+  const retire = (isShortLaw
     ? '① 퇴직금은 주 15시간 미만 초단근로자의 경우 근로기준법에 따른 법령에 따라 지급되지 아니한다.'
     : '① 퇴직금은 근속기간 1년 이상인 자에 한하여 취업규칙에 따라 DC형 퇴직연금 가입금액으로 지급한다.') +
     '<br>② “을”이 근로계약 기간 중 사직하고자 하는 경우에는 사직하고자 하는 날 30일 이전에 사직서를 제출하여야 하며, 후임자에게 업무 인수인계를 성실히 이행한다.';
   const payDay = escHtml(d.payDay || '익월 5일');
   const n2 = '&nbsp;'.repeat(4);
+  const settleTxt = settleNote ? `&nbsp;${escHtml(CONTRACT_SETTLE_NOTE)}` : '';
+  const successionLine = succession
+    ? `<p>※ 퇴직금 산정,승급 등 모든 근로관계에 대하여 고용승계에 따른 ${successionCompany} 사업장의 근속기간을 적용한다.</p>`
+    : '';
+  const notesHtml = wageNoteType === 'exec'
+    ? `<p>① 결근, 지각, 조퇴 등으로 정상취업하지 아니한 시간에 대한 임금은 지급하지 아니한다.</p>
+<p>② 포괄임금의 취지 : 회사 업무의 특성상 근로 의욕 향상과 임금 계산의 편의를 위하여 "갑"과 "을"은 당사자간의 합의 하에 포괄임금제도를 시행한다.</p>
+<p>③ "갑"은 "을"에게 매월 1일부터 말일까지 산정한 근로의 대가를 ${payDay}에 지급하되, 갑근세 및 주민세, 사회보험료 본인부담분 및 근태공제 등의 금액을 원천 공제한 후 직접 지급한다.</p>
+<p>④ "을"은 월 급여액에 기본급(월${n2}시간, 주휴수당 포함)과 부득이하게 발생하여 시간 산정의 어려움이 있는 연장근로에 대한 수당 (포괄 월${n2}시간 분) 및 휴일근로에 대한 수당(포괄 월${n2}시간 분) 등이 포함되어 있음을 확인한다.${settleTxt}</p>
+${successionLine}
+<p>⑤ "을"은 "갑"의 업무 특성상 부득이하게 발생하는 연장·휴일근로에 동의한다. &nbsp;&nbsp;(동의자:${n2}(인))</p>`
+    : `<p>① 결근, 지각, 조퇴 등의 시간은 일할 계산하여 급여에서 공제한다.</p>
+<p>② “갑”은 업무상 필요시 “을”과 협의하여 휴게시간을 변경할 수 있다.</p>
+<p>③ 포괄임금 : "갑"과 "을"은 당사자 간의 합의 하에 포괄 임금제도를 시행한다.</p>
+<p>④ "갑"은 "을"에게 매월 1일부터 말일까지 산정한 임금을 ${payDay}에 지급하되, 세금 및 사회보험료 등의 금액을 원천 공제한 후 을의 계좌로 직접 지급한다.</p>
+<p>⑤ "을"은 월 급여액에 기본급(월${n2}시간, 주휴수당 포함)과 부득이하게 발생하여 시간 산정의 어려움이 있는 연장 근로에 대한 수당(포괄 월${n2}시간 분)이 포함되어 있음을 확인한다.${settleTxt}</p>
+${successionLine}
+<p>⑥ "을"은 "갑"의 업무 특성상 부득이하게 발생하는 연장·휴일근로에 동의한다. (이 경우 양 당사자가 합의한 시간만 시간 외 근무로 인정한다.) &nbsp;&nbsp; (동의자:${n2}(인))</p>`;
+  const damages = includeWageDeduction50
+    ? '① 근로자의 고의 또는 업무상과실로서 회사에 손해를 끼친 경우 실비 변상한다.<br>② 사직서 제출 없이 그리고 업무 인수인계 없이 무단 사직하였을 경우 갑작스러운 인력과 업무의 공백으로 인한 회사손해분으로 산정하여 무단사직일 이전까지 지급하여야 할 급여의 50%는 지급하지 아니한다.'
+    : '① 근로자의 고의 또는 업무상과실로서 회사에 손해를 끼친 경우 실비 변상한다.<br>② 사직서 제출 없이 그리고 업무 인수인계 없이 무단 사직하였을 경우 갑작스러운 인력과 업무의 공백으로 인한 회사손해분은 변상하여야 한다.';
+  const dismissHead = `“갑”은 “을”이 다음 사항 중 하나에 해당할 경우 사전 통보하고 본 계약을 해지하거나 재계약 체결을 거부할 수 있으며 `;
+  const d1 = '① 계약 기간 동안 “갑”의 사전 동의 없이 다른 업무에 직·간접적으로 종사하거나 영업행위 및 거래행위를 했을 경우';
+  const d2 = '② 근로자의 근무 태만 및 업무능력 미비로 인해 사용자의 발주처(시행사, 상가관리단, 입점상인, 기타)로부터 교체 요청이 있을 경우';
+  const d3std = '③ 사용자의 발주처와의 도급계약 해지에 중대한 영향을 미쳤을 때';
+  const d3guard = '③ 근로자가 근무하는 사용자의 발주처와의 도급계약이 해지가 되는데 중대한 영향을 미쳤을 때.';
+  const d4 = '④ “을”의 근무 장소 변경 지시에 불응할 경우';
+  const d5 = '⑤ 급여, 근무 시간, 식대, 유류비, 담당업무, 기타 사안에 대해 “을”의 선동으로 회사에 분란을 야기한 경우';
+  const d6 = '⑥ 기타 취업규칙의 징계사유에 해당할 경우';
+  const d7guard = '⑦ 근로자가 근무하는 사용자의 발주처와의 도급계약이 해지가 되었을 때';
+  let dismissHtml;
+  if (dismissType === 'exec') {
+    if (includeContractTermination) {
+      dismissHtml = `${dismissHead}①~④항의 사유에 해당하는 경우 그다음 날로 당연 해지된다.<br>① 사용자의 발주처와의 도급계약의 해지가 있을 때.<br>② 계약 기간 동안 “갑”의 사전 동의 없이 다른 업무에 직·간접적으로 종사하거나 영업행위 및 거래행위를 했을 경우<br>③ 근로자의 근무 태만 및 업무능력 미비로 인해 사용자의 발주처(시행사, 상가관리단, 입점상인, 기타)로부터 교체 요청이 있을 경우<br>④ 사용자의 발주처와의 도급계약 해지에 중대한 영향을 미쳤을 때<br>⑤ “을”의 근무 장소 변경 지시에 불응할 경우<br>⑥ 급여, 근무 시간, 식대, 유류비, 담당업무, 기타 사안에 대해 “을”의 선동으로 회사에 분란을 야기한 경우<br>⑦ 기타 취업규칙의 징계사유에 해당할 경우`;
+    } else {
+      dismissHtml = `${dismissHead}①~③항의 사유에 해당하는 경우 그다음 날로 당연 해지된다.<br>${d1}<br>${d2}<br>${d3std}<br>${d4}<br>${d5}<br>${d6}`;
+    }
+  } else if (dismissType === 'guard') {
+    dismissHtml = `${dismissHead}①~③항의 사유에 해당하는 경우 그다음 날로 당연 해지된다.<br>${d1}<br>${d2}<br>${d3guard}<br>${d4}<br>${d5}<br>${d6}` +
+      (includeContractTermination ? `<br>${d7guard}` : '');
+  } else {
+    dismissHtml = `${dismissHead}①~③항의 사유에 해당하는 경우 그다음 날로 당연 해지된다.<br>${d1}<br>${d2}<br>${d3std}<br>${d4}<br>${d5}<br>${d6}`;
+  }
   const footerDate = escHtml(dateDot);
+  const riskWarnHtml = riskIncluded ? `<span class="warn">⚠ ${escHtml(CONTRACT_RISK_WARNING)} (위험 조항이 포함된 계약서입니다)</span>` : '';
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>근로계약서</title>
 <style>${CONTRACT_CSS}</style></head><body>
-<div class="toolbar"><button onclick="window.print()">인쇄 / PDF로 저장</button><span class="hint">인쇄 창에서 대상을 'PDF로 저장'으로 고르면 파일로 받을 수 있습니다. (A4 · ${escHtml(contractTemplateName(tpl))})</span></div>
+<div class="toolbar"><button onclick="window.print()">인쇄 / PDF로 저장</button><span class="hint">인쇄 창에서 대상을 'PDF로 저장'으로 고르면 파일로 받을 수 있습니다. (A4 · ${escHtml(contractTemplateName(tpl))})</span>${riskWarnHtml}</div>
 <div class="sheet">
 <h1>근로계약서</h1>
 <div class="scroll">
@@ -1094,24 +1247,22 @@ function contractHtml(c, origin) {
 <p class="intro">“갑”과 “을”은 근로계약을 성실히 준수할 것을 서약하고 다음과 같이 근로계약을 체결한다.</p>
 <table class="main"><colgroup><col style="width:23mm"><col style="width:15mm"><col style="width:24mm"><col style="width:15mm"><col style="width:15mm"><col style="width:19mm"><col></colgroup>
 <tr><th>계약기간</th><td colspan="6" class="dlaw">${period}</td></tr>
-<tr><th>근로장소</th><td colspan="6" class="dlaw">근무 장소는 “갑”의 사업장 내 (&nbsp;&nbsp;<b>${escHtml(d.workplace || '')}</b>&nbsp;&nbsp;)에서 하되,<br>※ 위 내용에도 불구하고 “갑”은 사업상 필요하다고 인정할 경우 “을”의 근무장소를 변경할 수 있고, “을”은 이에 대하여 이의를 제기하지 아니한다.</td></tr>
-<tr><th>업무내용</th><td colspan="6" class="dlaw">${escHtml(d.duties || '').replace(/\n/g, '<br>')}<br>“갑”은 필요시 “을”의 근무 장소 및 업무내용을 변경할 수 있으며, “을”은 “갑”의 지시에 따라야 한다.</td></tr>
-<tr><th rowspan="${rows.length + 2}">근무시간<br>임&nbsp;&nbsp;&nbsp;금</th><th>요&nbsp;&nbsp;일</th><th>근무시간</th><th>휴게시간</th><th>일근무<br>시간</th><th>시간당<br>임금</th><th>급&nbsp;&nbsp;여</th></tr>
+<tr><th>근로장소</th><td colspan="6" class="dlaw">${workplaceHtml}</td></tr>
+<tr><th>업무내용</th><td colspan="6" class="dlaw">${dutiesHtml}</td></tr>
+<tr><th rowspan="${rows.length + comps.length + 2}">근무시간<br>임&nbsp;&nbsp;&nbsp;금</th><th>요&nbsp;&nbsp;일</th><th>근무시간</th><th>휴게시간</th><th>일근무<br>시간</th><th>시간당<br>임금</th><th>급&nbsp;&nbsp;여</th></tr>
 ${workRows}
-<tr class="sum"><td colspan="5">급&nbsp;&nbsp;여</td><td>${escHtml(d.totalWage || '')}${d.totalWage ? '원' : ''}</td></tr>
+${compRows}
+<tr class="sum"><td colspan="5">급&nbsp;&nbsp;여</td><td>${totalWageHtml}</td></tr>
 <tr><td colspan="6" class="notes">
-<p>① 결근, 지각, 조퇴 등의 시간은 일할 계산하여 급여에서 공제한다.</p>
-<p>② “갑”은 업무상 필요시 “을”과 협의하여 휴게시간을 변경할 수 있다.</p>
-<p>③ 포괄임금 : "갑"과 "을"은 당사자 간의 합의 하에 포괄 임금제도를 시행한다.</p>
-<p>④ "갑"은 "을"에게 매월 1일부터 말일까지 산정한 임금을 ${payDay}에 지급하되, 세금 및 사회보험료 등의 금액을 원천 공제한 후 을의 계좌로 직접 지급한다.</p>
-<p>⑤ "을"은 월 급여액에 기본급(월${n2}시간, 주휴수당 포함)과 부득이하게 발생하여 시간 산정의 어려움이 있는 연장 근로에 대한 수당(포괄 월${n2}시간 분)이 포함되어 있음을 확인한다.</p>
-<p>⑥ "을"은 "갑"의 업무 특성상 부득이하게 발생하는 연장·휴일근로에 동의한다. (이 경우 양 당사자가 합의한 시간만 시간 외 근무로 인정한다.) &nbsp;&nbsp; (동의자:${n2}(인))</p>
+${notesHtml}
 </td></tr>
 <tr><th>휴일 및<br>휴가</th><td colspan="6" class="dlaw">${holiday}</td></tr>
 <tr><th>퇴직 등</th><td colspan="6" class="dlaw">${retire}</td></tr>
-<tr><th>손해배상</th><td colspan="6" class="dlaw">① 근로자의 고의 또는 업무상과실로서 회사에 손해를 끼친 경우 실비 변상한다.<br>② 사직서 제출 없이 그리고 업무 인수인계 없이 무단 사직하였을 경우 갑작스러운 인력과 업무의 공백으로 인한 회사손해분은 변상하여야 한다.</td></tr>
-<tr><th>계&nbsp;&nbsp;&nbsp;약<br>해지사유</th><td colspan="6" class="dlaw">“갑”은 “을”이 다음 사항 중 하나에 해당할 경우 사전 통보하고 본 계약을 해지하거나 재계약 체결을 거부할 수 있으며 ①~③항의 사유에 해당하는 경우 그다음 날로 당연 해지된다.<br>① 계약 기간 동안 “갑”의 사전 동의 없이 다른 업무에 직·간접적으로 종사하거나 영업행위 및 거래행위를 했을 경우<br>② 근로자의 근무 태만 및 업무능력 미비로 인해 사용자의 발주처(시행사, 상가관리단, 입점상인, 기타)로부터 교체 요청이 있을 경우<br>③ 사용자의 발주처와의 도급계약 해지에 중대한 영향을 미쳤을 때<br>④ “을”의 근무 장소 변경 지시에 불응할 경우<br>⑤ 급여, 근무 시간, 식대, 유류비, 담당업무, 기타 사안에 대해 “을”의 선동으로 회사에 분란을 야기한 경우<br>⑥ 기타 취업규칙의 징계사유에 해당할 경우</td></tr>
+<tr><th>손해배상</th><td colspan="6" class="dlaw">${damages}</td></tr>
+<tr><th>계&nbsp;&nbsp;&nbsp;약<br>해지사유</th><td colspan="6" class="dlaw">${dismissHtml}</td></tr>
 <tr><th>비밀준수<br>의&nbsp;&nbsp;&nbsp;무</th><td colspan="6" class="dlaw">근로자는 입사 및 퇴사 후에도 근무를 통하여 알게 된 어떠한 사실도 타인에게 누설하지 않으며 이를 인지할 수 있는 어떠한 행동도 하지 않을 것을 확약한다.</td></tr>
+${junyong ? '<tr><th>준&nbsp;&nbsp;&nbsp;용</th><td colspan="6" class="dlaw">본 계약서에서 정하지 아니한 사항은 관계법령 및 회사의 제 규정 기타 일반 고용관행에 따르기로 한다.</td></tr>' : ''}
+${eSign ? `<tr><th>전자문서<br>및&nbsp;서명</th><td colspan="6" class="dlaw">${escHtml(CONTRACT_ESIGN_TEXT)}</td></tr>` : ''}
 </table>
 </div>
 <div class="foot">
@@ -1123,7 +1274,6 @@ ${d.note ? `<div class="note">${escHtml(d.note)}</div>` : ''}
 <script>(function(){try{var m=String(location.hash||'').match(/rrn=([-0-9*]{6,20})/);if(m){var el=document.getElementById('rrnCell');if(el)el.textContent=decodeURIComponent(m[1]);}}catch(e){}})();</script>
 </body></html>`;
 }
-
 // ---------- 노무수령거부통지서(근로거부촉구서) 양식 — A4 1장, 굴림체 계열 ----------
 const REFUSAL_CSS = NOTICE_CSS + `
 .rf th,.rf td{font-size:11.5px}
@@ -2119,6 +2269,7 @@ async function handleApi(req, env, action) {
       const parseCt = s => { try { return JSON.parse(s || '{}') || {}; } catch (e) { return {}; } };
       const syncs = await db.prepare('SELECT * FROM sync_logs ORDER BY at DESC LIMIT 15').all();
       return json({ employees: emps.results.map(empPublic), requests: reqs.results.map(reqPublic),
+        contractPresets: CONTRACT_PRESETS, contractDutyPresets: CONTRACT_DUTY_PRESETS, contractRiskWarning: CONTRACT_RISK_WARNING,
         contracts: (cts.results || []).map(c => ({ id: c.id, empId: c.emp_id, year: c.year, templateType: c.template_type,
           templateName: contractTemplateName(c.template_type), status: c.status, createdAt: c.created_at, updatedAt: c.updated_at, url: '/api/contract/' + c.id, data: parseCt(c.data_json) })),
         syncLogs: syncs.results || [],
@@ -2548,7 +2699,9 @@ async function handleApi(req, env, action) {
       const year = String(p.year || kstToday().slice(0, 4));
       const rows = (await db.prepare('SELECT id,emp_id,year,template_type,data_json,status,created_at,updated_at FROM contracts WHERE year=? ORDER BY updated_at DESC').bind(year).all()).results || [];
       const pct = s => { try { return JSON.parse(s || '{}') || {}; } catch (e) { return {}; } };
-      return json({ ok: true, year, templates: CONTRACT_TEMPLATES, contracts: rows.map(c => ({ id: c.id, empId: c.emp_id, year: c.year, templateType: c.template_type,
+      return json({ ok: true, year, templates: CONTRACT_TEMPLATES, presets: CONTRACT_PRESETS, dutyPresets: CONTRACT_DUTY_PRESETS,
+        leaveTypes: CONTRACT_LEAVE_TYPES, riskWarning: CONTRACT_RISK_WARNING,
+        contracts: rows.map(c => ({ id: c.id, empId: c.emp_id, year: c.year, templateType: c.template_type,
         templateName: contractTemplateName(c.template_type), status: c.status, createdAt: c.created_at, updatedAt: c.updated_at, url: '/api/contract/' + c.id, data: pct(c.data_json) })) });
     }
     case 'contractSave': {
@@ -2573,6 +2726,26 @@ async function handleApi(req, env, action) {
       data.payDay = str(data.payDay, 40) || '익월 5일'; data.totalWage = str(data.totalWage, 20);
       data.date = isYmd(normDateStr(data.date)) ? normDateStr(data.date) : kstToday();
       data.note = str(data.note, 300);
+      // v1.2.1 근로계약서 옵션(data_json 확장 — 기존 3종 양식 id는 그대로 유지)
+      data.dutyPreset = str(data.dutyPreset, 20) || 'custom';
+      data.dutiesChange = CONTRACT_DUTY_CHANGES.includes(data.dutiesChange) ? data.dutiesChange : 'standard';
+      data.leaveType = CONTRACT_LEAVE_TYPES.includes(data.leaveType) ? data.leaveType : (templateType === 'short' ? 'none_short' : 'promote');
+      if (templateType === 'short') data.leaveType = 'none_short'; // 초단시간(주 15시간 미만)은 법령 기준 강제 — 연차 부과 문구와 모순 금지
+      data.wageNoteType = CONTRACT_WAGE_NOTE_TYPES.includes(data.wageNoteType) ? data.wageNoteType : 'standard';
+      data.settleNote = contractBool(data.settleNote);
+      data.succession = contractBool(data.succession);
+      data.successionCompany = str(data.successionCompany, 80);
+      data.workplaceMode = CONTRACT_WORKPLACE_MODES.includes(data.workplaceMode) ? data.workplaceMode : 'building';
+      data.weeklyHolidayDays = Math.min(7, Math.max(1, Math.round(Number(data.weeklyHolidayDays) || 1)));
+      data.dismissType = CONTRACT_DISMISS_TYPES.includes(data.dismissType) ? data.dismissType : 'standard';
+      data.includeContractTermination = contractBool(data.includeContractTermination);
+      data.includeWageDeduction50 = contractBool(data.includeWageDeduction50);
+      data.junyong = contractBool(data.junyong);
+      data.specialNote = str(data.specialNote, 300);
+      data.eSign = !(data.eSign === false || data.eSign === 'false' || data.eSign === 0 || data.eSign === '0');
+      data.wageComponents = (Array.isArray(data.wageComponents) ? data.wageComponents : []).slice(0, 8).map(x => ({
+        label: str(x && x.label, 30), amount: String((x && x.amount) ?? '').replace(/[^0-9]/g, '').slice(0, 12),
+      })).filter(x => x.label || x.amount);
       data.workRows = (Array.isArray(data.workRows) ? data.workRows : []).slice(0, 8).map(w => ({ day: str(w && w.day, 20), time: str(w && w.time, 40), breakH: str(w && w.breakH, 10), workH: str(w && w.workH, 10), hourly: str(w && w.hourly, 20), wage: str(w && w.wage, 20) }));
       if (!data.workRows.length) data.workRows = base.workRows;
       if (!data.workerName) return err('근로자 성명을 입력해 주세요.');

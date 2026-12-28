@@ -1,6 +1,6 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="app-version" content="1.2.0">
+<meta name="app-version" content="1.2.1">
 <title>VacationManager 근로자·연차관리</title>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <style>
@@ -227,6 +227,15 @@ select.pm-exempt{width:auto;min-height:38px;padding:4px 8px;font-size:13px}
 .ct-rows .ct-row input{padding:6px 8px;min-height:40px;font-size:14px;width:100%}
 .ct-rows .ct-head{font-size:12px;font-weight:700;color:#475569}
 @media(max-width:700px){.ct-rows .ct-row{grid-template-columns:1fr 1fr;gap:6px}.ct-rows .ct-head{display:none}.ct-rows .ct-row button{grid-column:1/-1}}
+.ct-presets{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 2px}
+.ct-presets button.active{background:#1d4ed8;border-color:#1d4ed8;color:#fff}
+.ct-warn-badge{display:none;margin:6px 0 2px;padding:8px 10px;border-radius:8px;background:#fef2f2;border:1px solid #ef4444;color:#991b1b;font-weight:700;font-size:13px;line-height:1.45}
+.ct-info-badge{margin:6px 0;padding:7px 10px;border-radius:8px;background:#eff6ff;border:1px solid #93c5fd;color:#1e3a8a;font-weight:700;font-size:13px;line-height:1.45}
+.ct-wage-row{display:grid;grid-template-columns:1.2fr 1fr 64px;gap:4px;margin-bottom:4px;align-items:center}
+.ct-wage-row input{padding:6px 8px;min-height:40px;font-size:14px;width:100%}
+.ct-checks label{display:flex;gap:6px;align-items:flex-start;font-weight:600;margin:4px 0;font-size:13.5px;line-height:1.4}
+.ct-checks input[type=checkbox]{width:20px;height:20px;min-height:0;margin-top:2px;flex:0 0 auto}
+.ct-risk{background:#fff7ed;border:1px solid #fdba74;border-radius:8px;padding:8px 10px;margin-top:6px}
 /* 10월 랜덤 지정 */
 .rand-dates{display:flex;flex-wrap:wrap;gap:4px}
 .rand-dates input[type=date]{width:auto;min-height:38px;padding:4px 6px;font-size:13px}
@@ -244,7 +253,7 @@ select.pm-exempt{width:auto;min-height:38px;padding:4px 8px;font-size:13px}
 .doc-link-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#f0f9ff;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 .promo-table td .rf-cb{width:22px;height:22px;min-height:0}
 </style></head><body>
-<header><h1 id="appTitle">연차관리</h1><span class="sub">클라우드판</span><span class="ver" id="verBadge" title="현재 버전">v1.2.0</span><span style="flex:1"></span>
+<header><h1 id="appTitle">연차관리</h1><span class="sub">클라우드판</span><span class="ver" id="verBadge" title="현재 버전">v1.2.1</span><span style="flex:1"></span>
 <button class="small prog-nav" id="navHome" style="display:none" onclick="goProgram('home')" title="프로그램 선택 홈">🏠 홈</button>
 <button class="small prog-nav" id="navSwitch" style="display:none" onclick="switchProgram()" title="프로그램 전환">↔ 연차관리로</button>
 <button class="badge" id="pendingBadge" style="display:none;border:0;min-height:40px" onclick="goPending()" title="결재 대기 신청서 보기"></button>
@@ -393,7 +402,7 @@ select.pm-exempt{width:auto;min-height:38px;padding:4px 8px;font-size:13px}
    <select id="ctFilter" style="width:auto" onchange="renderContracts()" aria-label="계약서 상태 필터"><option value="">전체</option><option value="done">작성완료</option><option value="none">미작성</option></select>
    <input id="ctQ" placeholder="성명·회사·건물 검색" style="width:180px" oninput="renderContracts()">
   </div>
-  <p class="muted">직원 명부의 성명·회사명·근무지(건물)·직무·입사일·계약기간·근무시간·급여·연락처가 자동 입력됩니다. 양식은 우진디엠씨 실제 근로계약서 HWP(기간제·초단시간) 구조·조항에 맞춘 <b>기간제 / 무기직(정규직) / 초단시간</b> 3종입니다. 저장한 계약서는 로그인한 <b>관리자 또는 본인</b>만 인쇄·PDF 저장할 수 있습니다.</p>
+  <p class="muted">직원 명부의 성명·회사명·근무지(건물)·직무·입사일·계약기간·근무시간·급여·연락처가 자동 입력됩니다. 양식은 우진디엠씨 실제 근로계약서 HWP(기간제·초단시간) 구조·조항에 맞춘 <b>기간제 / 무기직(정규직) / 초단시간</b> 3종이며, <b>업무내용 7종 · 연차 5변형 · 임금표 별도행 · 고용승계 · 경비형/임원·법무팀형 프리셋 · 전자서명 동의</b>를 선택할 수 있습니다. 위험 조항(도급계약 해지 즉시 당연해지·급여 50% 공제)은 기본 해제입니다. 저장한 계약서는 로그인한 <b>관리자 또는 본인</b>만 인쇄·PDF 저장할 수 있습니다.</p>
   <div id="ctSummary" class="promo-stats"></div>
   <div id="ctList" style="overflow:auto;max-height:520px;margin-top:8px"></div>
  </div>
@@ -581,7 +590,7 @@ select.pm-exempt{width:auto;min-height:38px;padding:4px 8px;font-size:13px}
    <div id="restorePreview" style="display:none;margin-top:10px"></div>
   </div>
   <h3>업데이트 확인</h3>
-  <p class="muted">현재 버전 <b id="settingVer">v1.2.0</b> · 서버와 화면 버전이 다르면 캐시 없이 새로고침하고, GitHub <b>mycute81/VacationManager</b> 최신 릴리즈가 있으면 다운로드 링크를 알려 줍니다.</p>
+  <p class="muted">현재 버전 <b id="settingVer">v1.2.1</b> · 서버와 화면 버전이 다르면 캐시 없이 새로고침하고, GitHub <b>mycute81/VacationManager</b> 최신 릴리즈가 있으면 다운로드 링크를 알려 줍니다.</p>
   <div class="row"><button class="small" id="updateBtn2" onclick="checkUpdate()">업데이트 확인</button><span id="updateResult" class="muted" style="font-weight:700"></span></div>
  </div>
 </section>
@@ -630,6 +639,13 @@ select.pm-exempt{width:auto;min-height:38px;padding:4px 8px;font-size:13px}
  <div class="modal-card" style="width:min(1000px,100%)">
   <div class="modal-head"><h2 id="ctTitle">근로계약서 작성</h2><button class="small" onclick="closeContractModal()" aria-label="닫기">✕ 닫기</button></div>
   <input type="hidden" id="ctId"><input type="hidden" id="ctEmpId">
+  <label>양식 프리셋 (실제 계약서 기준 · 안전 기준 적용)</label>
+  <div class="ct-presets" id="ctPresets">
+   <button type="button" class="small" id="ctPresetStandard" onclick="applyContractPreset('standard')">기본(표준)</button>
+   <button type="button" class="small" id="ctPresetGuard" onclick="applyContractPreset('guard')">경비형</button>
+   <button type="button" class="small" id="ctPresetExec" onclick="applyContractPreset('exec')">임원·법무팀형</button>
+   <span class="muted" style="font-size:12px;align-self:center">위험 조항(도급계약 해지 즉시 당연해지·손해배상 50% 공제)은 어떤 프리셋에서도 기본 해제됩니다.</span>
+  </div>
   <div class="grid">
    <div><label>직원</label><input id="ctWorker" readonly></div>
    <div><label>계약서 양식</label><select id="ctTemplate" onchange="ctTemplateChanged()"><option value="fixed">기간제 근로계약서</option><option value="open">무기직(정규직) 근로계약서</option><option value="short">초단시간 근로계약서</option></select></div>
@@ -644,12 +660,26 @@ select.pm-exempt{width:auto;min-height:38px;padding:4px 8px;font-size:13px}
    <div><label>전화번호</label><input id="ctWorkerPhone"></div>
    <div><label>계약 시작일</label><input id="ctStart" type="date"></div>
    <div id="ctEndWrap"><label>계약 종료일</label><input id="ctEnd" type="date"></div>
-   <div><label>근무장소 (건물명)</label><input id="ctWorkplace"></div>
+   <div><label>근로장소 표기</label><select id="ctWorkplaceMode" onchange="ctWorkplaceModeChanged()"><option value="building">표준 (지정 건물명)</option><option value="blank">공란 (수기 기재)</option><option value="company_assigned">회사 지정</option></select></div>
+   <div id="ctWorkplaceWrap"><label>근무장소 (건물명)</label><input id="ctWorkplace"></div>
    <div><label>급여지급일 (예: 익월 5일)</label><input id="ctPayDay"></div>
    <div><label>작성일</label><input id="ctDate" type="date"></div>
   </div>
+  <div class="row" style="margin:6px 0">
+   <span class="muted" style="font-size:13px;font-weight:700">계약기간 프리셋:</span>
+   <button type="button" class="small" onclick="setContractPeriod(6)">6개월</button>
+   <button type="button" class="small" onclick="setContractPeriod(12)">1년</button>
+   <button type="button" class="small" onclick="setContractPeriod(3)">3개월</button>
+   <button type="button" class="small" onclick="setContractPeriod(1)">1개월</button>
+   <span id="ctPeriodHint" class="muted" style="font-size:12px"></span>
+  </div>
+  <div id="ctTemplateHint" class="ct-info-badge" style="display:none"></div>
   <p class="muted" style="font-size:13px;margin:6px 0 0">🔒 보안상 주민등록번호는 <b>서버(DB)에 저장하지 않습니다</b>. 인쇄 직전에만 [저장 후 인쇄 / PDF] 화면에 표시되며, 인쇄 창을 닫으면 사라집니다. 비워 두면 계약서의 주민번호란에 '수기 기재'로 인쇄됩니다.</p>
+  <label>업무내용 프리셋 (실물 원문 7종 — 직무에 따라 자동 추천)</label>
+  <div class="row" style="margin:4px 0"><select id="ctDutyPreset" style="flex:1;min-width:180px" onchange="ctDutyPresetChanged()"></select></div>
   <label>업무내용</label><textarea id="ctDuties" rows="2"></textarea>
+  <label>업무내용 변경권 문구</label>
+  <select id="ctDutiesChange"><option value="standard">미화·소장형 (“을”의 업무내용을 변경할 수 있으며…)</option><option value="parking">주차형 (“을”의 근무 장소 및 관리건물을 변경하거나…)</option><option value="exec">임원·법무형 (“을”의 근무 장소 및 관련업무를 변경하거나…)</option></select>
   <label>근무시간 · 임금 표</label>
   <div class="ct-rows" id="ctRows">
    <div class="ct-row ct-head"><span>요일</span><span>근무시간</span><span>휴게시간</span><span>일근무시간</span><span>시간당임금</span><span>급여</span><span></span></div>
@@ -657,6 +687,55 @@ select.pm-exempt{width:auto;min-height:38px;padding:4px 8px;font-size:13px}
   <div class="row" style="margin:6px 0"><button type="button" class="small" onclick="addContractRow()">+ 근무행 추가</button>
    <label style="margin:0">월 급여 합계</label><input id="ctTotalWage" style="width:150px" placeholder="예: 1,400,000">
    <label style="margin:0">추가 메모(선택)</label><input id="ctNote" style="flex:1;min-width:140px"></div>
+  <label>임금표 별도행 (기본급 · 식대 · 유류비 · 연차수당 · 기타수당 — 합계는 월 급여 합계에 자동 반영, 빈 0원 행은 인쇄에서 숨김)</label>
+  <div class="row" style="margin:4px 0">
+   <button type="button" class="small" onclick="addWageComp('기본급')">+ 기본급</button>
+   <button type="button" class="small" onclick="addWageComp('식대')">+ 식대</button>
+   <button type="button" class="small" onclick="addWageComp('유류비')">+ 유류비</button>
+   <button type="button" class="small" onclick="addWageComp('연차수당')">+ 연차수당</button>
+   <button type="button" class="small" onclick="addWageComp('기타수당')">+ 기타수당</button>
+   <span id="ctCompSum" class="muted" style="font-size:12.5px;font-weight:700"></span>
+  </div>
+  <div id="ctWageComps"></div>
+  <label>임금 유의사항</label>
+  <div class="grid">
+   <div><select id="ctWageNoteType"><option value="standard">표준 ①~⑥ (포괄임금)</option><option value="exec">임원·법무팀형 5항 (갑근세·주민세, 휴일수당 포함)</option></select></div>
+   <div class="ct-checks"><label><input type="checkbox" id="ctSettleNote"> ⑤ 뒤 정산문구 (근로시간 산정이 가능한 경우 수당을 정산)</label></div>
+  </div>
+  <label>휴일 및 휴가</label>
+  <div class="grid">
+   <div><label>연차휴가 조항</label><select id="ctLeaveType" onchange="ctLeaveChanged()">
+     <option value="promote">표준 — 부과한다.(연차사용촉진제도 시행)</option>
+     <option value="general">일반 부과 — 촉진문구 없음</option>
+     <option value="pay_included">연차수당 급여 포함형</option>
+     <option value="pay_semiannual">연차수당 상/하반기 분할 지급형</option>
+     <option value="none_short">초단시간(주 15시간 미만) — 연차휴가 해당 없음 · 퇴직금 미지급</option>
+   </select></div>
+   <div><label>주휴일 (일수 · 기본 1일)</label><input id="ctWeeklyHolidayDays" type="number" min="1" max="7" value="1"></div>
+  </div>
+  <div id="ctShortNotice" class="ct-info-badge" style="display:none"></div>
+  <div class="row" style="margin:4px 0"><label style="margin:0">휴일·휴가 특약 (선택)</label>
+   <button type="button" class="small" onclick="setSpecialNotePreset('inje')">인제빌딩 조기퇴근 대체</button>
+   <button type="button" class="small" onclick="$('ctSpecialNote').value=''">지우기</button></div>
+  <input id="ctSpecialNote" placeholder="예: - 인제빌딩은 연차휴가를 월 2일간 오후 근무시간을 조기 퇴근으로 대체하기로 한다.">
+  <label>고용승계 · 준용 · 계약해지사유</label>
+  <div class="grid">
+   <div class="ct-checks"><label><input type="checkbox" id="ctSuccession" onchange="ctSuccessionChanged()"> 고용승계 ※ 문구 삽입 (퇴직금 산정·승급 등 근속기간 승계)</label></div>
+   <div id="ctSuccessionWrap"><label>승계 기준 회사명</label><input id="ctSuccessionCompany" placeholder="예: ㈜강동비엠씨"></div>
+   <div><label>해지사유 양식</label><select id="ctDismissType" onchange="ctRiskChanged()">
+     <option value="standard">표준 ①~⑥ (①~③ 당연해지)</option>
+     <option value="guard">경비형 (③ 도급계약 중대 영향 변형 · ⑦ 선택 추가)</option>
+     <option value="exec">임원·법무팀형 (①~④ 당연해지 7항목)</option>
+   </select></div>
+   <div class="ct-checks"><label><input type="checkbox" id="ctJunyong"> 준용 조항 추가 (본 계약서에서 정하지 아니한 사항은…)</label></div>
+  </div>
+  <div class="ct-risk">
+   <b style="font-size:13.5px">⚠ 위험 조항 — 기본 해제(미포함). 필요한 경우에만 직접 체크하세요.</b>
+   <div class="ct-checks"><label><input type="checkbox" id="ctIncludeContractTermination" onchange="ctRiskChanged()"> 도급계약 해지 즉시 당연해지 조항 포함 (임원·법무팀형 ① / 경비형 ⑦)</label></div>
+   <div class="ct-checks"><label><input type="checkbox" id="ctIncludeWageDeduction50" onchange="ctRiskChanged()"> 손해배상 급여 50% 공제(미지급) 조항 포함 (임원·법무팀형 손해배상 ②)</label></div>
+   <div id="ctRiskWarn" class="ct-warn-badge"></div>
+  </div>
+  <div class="ct-checks" style="margin-top:6px"><label><input type="checkbox" id="ctESign" checked> 전자문서·모바일 전자서명 동의 문구 포함 (기본 ON — “전자문서 및 사내 시스템의 모바일 전자서명을 서면 교부·서명과 동일한 효력으로 인정한다.”)</label></div>
   <p id="ctMsg" style="font-weight:700;margin:4px 0"></p>
   <div class="row pm-actions">
    <button class="primary" style="width:auto" onclick="saveContractDoc(false)">저장</button>
@@ -683,7 +762,7 @@ select.pm-exempt{width:auto;min-height:38px;padding:4px 8px;font-size:13px}
 <div id="updateNote"></div>
 <div id="toast"></div>
 <script>
-var APP_VERSION = '1.2.0'; // worker.js의 APP_VERSION과 같게 유지
+var APP_VERSION = '1.2.1'; // worker.js의 APP_VERSION과 같게 유지
 var token = localStorage.getItem('vmToken') || '', role = localStorage.getItem('vmRole') || '';
 var isEmployee = localStorage.getItem('vmIsEmployee') === '1', viewMode = '';
 var adminData = null, calCursor = new Date(); calCursor.setDate(1);
@@ -2166,18 +2245,157 @@ function renderContracts() {
       return '<tr' + (e.status === 'resigned' ? ' style="background:#f8fafc;color:#64748b"' : '') + '><td><b>' + esc(e.name) + '</b><br><span class="muted" style="font-size:12px">' + esc(e.user) + '</span>' + (e.status === 'resigned' ? ' <span class="chip gray">퇴사</span>' : '') + '</td>' +
         '<td>' + esc(e.company) + '<br><span class="muted" style="font-size:12px">' + esc([e.region, e.building].filter(Boolean).join(' · ') || '-') + '</span></td>' +
         '<td>' + esc(e.pos || '-') + '</td><td class="mono">' + esc(e.hireDate || '-') + '</td>' +
-        '<td>' + (c ? '<span class="ct-status ct-done">작성완료</span><br><span class="muted" style="font-size:12px">' + esc(c.templateName || '') + ' · ' + esc(fmtTime(c.updatedAt)) + '</span>' : '<span class="ct-status ct-none">미작성</span>') + '</td>' +
+        '<td>' + (c ? '<span class="ct-status ct-done">작성완료</span><br><span class="muted" style="font-size:12px">' + esc(c.templateName || '') + (ctPresetLabel(c) ? ' · ' + esc(ctPresetLabel(c)) : '') + ' · ' + esc(fmtTime(c.updatedAt)) + '</span>' : '<span class="ct-status ct-none">미작성</span>') + '</td>' +
         '<td style="white-space:nowrap"><button class="small" onclick="openContractModal(\'' + e.id + '\',' + (c ? '\'' + c.id + '\'' : 'null') + ')">' + (c ? '계약서 수정' : '근로계약서 작성') + '</button> ' +
         (c ? '<button class="small" onclick="window.open(\'' + c.url + '\',\'_blank\')">인쇄 / PDF</button> ' : '') + '</td></tr>';
     }).join('') + '</table></div>';
 }
 function ctYearChanged() { ctYear = $('ctYear').value; renderContracts(); }
-function defaultDutiesClient(pos) {
+var CT_RISK_WARNING_DEFAULT = '법적 검토 필요: 부당해고·임금전액지급 위반 소지가 있어 노무사 확인 후 사용하세요.';
+var CT_SPECIAL_PRESETS = { inje: '인제빌딩은 연차휴가를 월 2일간 오후 근무시간을 조기 퇴근으로 대체하기로 한다.' };
+function ctDutyPresets(){ return (adminData && adminData.contractDutyPresets) || []; }
+function ctRiskWarning(){ return (adminData && adminData.contractRiskWarning) || CT_RISK_WARNING_DEFAULT; }
+function ctRecommendDuty(pos){
   var p = String(pos || '');
-  if (/소장|과장|주임|대리|팀장|관리/.test(p)) return '① 관리소장 업무(건물관리·시설점검·입주민 응대 등) ② 건물 외곽 및 재활용장 청소 ③ 기타 건물관리와 관련된 제반업무';
-  if (/경비|기사|주차|단속/.test(p)) return '① 주차장 및 주차관리 ② 주차장 및 주차장 입구 청소 ③ 건물 순찰 및 방범·방화 업무';
-  if (/미화|청소/.test(p)) return '① 건물 청소';
-  return '① 건물 관리 업무';
+  if (/법무/.test(p)) return 'legal';
+  if (/보조/.test(p)) return 'assistant';
+  if (/주차/.test(p)) return 'parking';
+  if (/경비|단속/.test(p)) return 'guard';
+  if (/경리|회계|총무|임원|이사|상무|전무|대표/.test(p)) return 'accounting';
+  if (/소장|과장|주임|대리|팀장|관리/.test(p)) return 'manager';
+  if (/미화|청소/.test(p)) return 'cleaning';
+  return '';
+}
+function defaultDutiesClient(pos){
+  var rec = ctRecommendDuty(pos);
+  var def = ctDutyPresets().filter(function(p){return p.id===rec})[0];
+  return def ? def.duties : '① 건물 관리 업무';
+}
+function ctCurrentEmp(){
+  var id = $('ctEmpId') ? $('ctEmpId').value : '';
+  return ((adminData && adminData.employees) || []).filter(function(x){return String(x.id)===String(id)})[0] || null;
+}
+function ctFillDutyPresetOptions(selected){
+  var sel = $('ctDutyPreset'); if (!sel) return;
+  var list = ctDutyPresets();
+  sel.innerHTML = list.map(function(p){ return '<option value="' + esc(p.id) + '">' + esc(p.name) + ' — ' + esc(p.duties) + '</option>' }).join('')
+    + '<option value="custom">직접 입력 (Custom)</option>';
+  var ok = (selected === 'custom') || list.some(function(p){return p.id===selected});
+  sel.value = ok ? selected : 'custom';
+}
+function ctDutyPresetChanged(){
+  var id = $('ctDutyPreset').value;
+  var def = ctDutyPresets().filter(function(p){return p.id===id})[0];
+  if (!def) return;
+  $('ctDuties').value = def.duties;
+  $('ctDutiesChange').value = def.change || 'standard';
+}
+function applyContractPreset(kind, keepDuty){
+  var tpl = $('ctTemplate').value, short = tpl === 'short';
+  ['Standard','Guard','Exec'].forEach(function(n){ var b = $('ctPreset'+n); if (b) b.classList.remove('active'); });
+  var btn = $('ctPreset' + (kind === 'guard' ? 'Guard' : (kind === 'exec' ? 'Exec' : 'Standard')));
+  if (btn) btn.classList.add('active');
+  // 필수 안전 조건: 도급계약 해지 즉시 당연해지·손해배상 50% 공제 조항은 어떤 프리셋에서도 항상 기본 해제
+  $('ctIncludeContractTermination').checked = false;
+  $('ctIncludeWageDeduction50').checked = false;
+  $('ctSettleNote').checked = false;
+  $('ctJunyong').checked = false;
+  $('ctSuccession').checked = false;
+  $('ctESign').checked = true;
+  $('ctWeeklyHolidayDays').value = 1;
+  $('ctWageNoteType').value = 'standard';
+  $('ctDismissType').value = 'standard';
+  $('ctWorkplaceMode').value = 'building';
+  if (!short) $('ctLeaveType').value = 'promote';
+  if (kind === 'guard') {
+    ctFillDutyPresetOptions('guard');
+    $('ctDuties').value = '① 시설물 경비';
+    $('ctDutiesChange').value = 'standard';
+    $('ctDismissType').value = 'guard';
+    $('ctSettleNote').checked = true;
+  } else if (kind === 'exec') {
+    $('ctDismissType').value = 'exec';
+    $('ctWageNoteType').value = 'exec';
+    $('ctJunyong').checked = true;
+    $('ctWorkplaceMode').value = 'company_assigned';
+    $('ctDutiesChange').value = 'exec';
+    if (!keepDuty) {
+      var emp = ctCurrentEmp();
+      var rec = ctRecommendDuty(emp && emp.pos) || 'accounting';
+      if (rec !== 'legal' && rec !== 'accounting' && rec !== 'guard' && rec !== 'manager') rec = 'accounting';
+      ctFillDutyPresetOptions(rec);
+      var def = ctDutyPresets().filter(function(p){return p.id===rec})[0];
+      if (def) $('ctDuties').value = def.duties;
+    }
+  } else {
+    var emp2 = ctCurrentEmp();
+    var rec2 = ctRecommendDuty(emp2 && emp2.pos) || 'custom';
+    ctFillDutyPresetOptions(rec2);
+    var def2 = ctDutyPresets().filter(function(p){return p.id===rec2})[0];
+    if (def2) { $('ctDuties').value = def2.duties; $('ctDutiesChange').value = def2.change || 'standard'; }
+  }
+  ctWorkplaceModeChanged(); ctSuccessionChanged(); ctRiskChanged(); ctTemplateChanged();
+}
+function setContractPeriod(months){
+  var s = $('ctStart').value;
+  if (!s) { toast('계약 시작일을 먼저 입력해 주세요.'); return; }
+  var p = String(s).split('-'); var y = Number(p[0]), m = Number(p[1]), d = Number(p[2]);
+  if (!y || !m || !d) return;
+  var end = new Date(Date.UTC(y, m - 1 + months, d - 1));
+  var sy = end.getUTCFullYear(), sm = ('0' + (end.getUTCMonth() + 1)).slice(-2), sd = ('0' + end.getUTCDate()).slice(-2);
+  var ev = sy + '-' + sm + '-' + sd;
+  $('ctEnd').value = ev;
+  $('ctPeriodHint').textContent = '계약기간: ' + s + ' ~ ' + ev + (months === 12 ? ' (1년)' : (' (' + months + '개월)'));
+}
+function setSpecialNotePreset(k){ if (CT_SPECIAL_PRESETS[k]) $('ctSpecialNote').value = CT_SPECIAL_PRESETS[k]; }
+function ctWorkplaceModeChanged(){
+  var m = $('ctWorkplaceMode').value;
+  $('ctWorkplaceWrap').style.display = m === 'building' ? '' : 'none';
+}
+function ctSuccessionChanged(){
+  $('ctSuccessionWrap').style.display = $('ctSuccession').checked ? '' : 'none';
+}
+function ctRiskChanged(){
+  var on = $('ctIncludeContractTermination').checked || $('ctIncludeWageDeduction50').checked;
+  $('ctRiskWarn').style.display = on ? 'block' : 'none';
+  $('ctRiskWarn').textContent = on ? ('⚠ ' + ctRiskWarning()) : '';
+}
+function ctLeaveChanged(){
+  var tpl = $('ctTemplate').value;
+  if (tpl === 'short') $('ctLeaveType').value = 'none_short';
+  var lv = $('ctLeaveType').value;
+  var shortLaw = (tpl === 'short' || lv === 'none_short');
+  $('ctLeaveType').disabled = (tpl === 'short');
+  $('ctShortNotice').style.display = shortLaw ? '' : 'none';
+  $('ctShortNotice').innerHTML = tpl === 'short'
+    ? '초단시간 근로계약서는 주 15시간 미만 근로자 기준으로 <b>연차휴가 해당 없음 · 퇴직금 미지급</b> 문구가 강제 적용됩니다. (연차 부과·촉진 문구, DC형 퇴직금과의 모순 방지)'
+    : '초단시간(주 15시간 미만) 법령 기준이 선택되어 <b>연차휴가 해당 없음 · 퇴직금 미지급</b> 문구가 함께 적용됩니다. (연차 부과 문구와의 모순 방지)';
+}
+function fmtWageInput(v){ var n = Number(String(v == null ? '' : v).replace(/[^0-9]/g, '')); return n ? n.toLocaleString('en-US') : ''; }
+function addWageComp(label){ addWageCompRow(label || '', ''); }
+function addWageCompRow(label, amount){
+  var div = document.createElement('div'); div.className = 'ct-wage-row';
+  div.innerHTML = '<input class="ct-wc-label" placeholder="항목 (예: 기본급)" value="' + esc(label || '') + '" oninput="ctCompSumUpdate()">' +
+    '<input class="ct-wc-amount" placeholder="금액 (원)" inputmode="numeric" value="' + esc(fmtWageInput(amount)) + '" oninput="ctCompSumUpdate()" onblur="this.value=fmtWageInput(this.value);ctCompSumUpdate()">' +
+    '<button type="button" class="small danger" onclick="this.parentNode.remove();ctCompSumUpdate()">삭제</button>';
+  $('ctWageComps').appendChild(div);
+}
+function collectWageComps(){
+  var out = [];
+  document.querySelectorAll('#ctWageComps .ct-wage-row').forEach(function(r){
+    var label = r.querySelector('.ct-wc-label').value.trim();
+    var amount = String(r.querySelector('.ct-wc-amount').value || '').replace(/[^0-9]/g, '');
+    if (label || amount) out.push({ label: label, amount: amount });
+  });
+  return out;
+}
+function ctCompSumUpdate(){
+  var comps = collectWageComps().filter(function(x){ return x.label && Number(x.amount) > 0 });
+  var sum = comps.reduce(function(s, x){ return s + Number(x.amount) }, 0);
+  $('ctCompSum').textContent = sum ? ('별도행 합계 ' + sum.toLocaleString('en-US') + '원 → 월 급여 합계에 자동 반영') : '';
+  var ae = document.activeElement;
+  var inComps = ae && ae.closest && ae.closest('#ctWageComps');
+  if (sum && inComps) $('ctTotalWage').value = sum.toLocaleString('en-US');
 }
 function openContractModal(empId, contractId) {
   var e = adminData.employees.filter(function (x) { return String(x.id) === String(empId) })[0];
@@ -2185,10 +2403,12 @@ function openContractModal(empId, contractId) {
   var st = adminData.settings || {};
   var c = contractId ? (adminData.contracts || []).filter(function (x) { return x.id === contractId })[0] : null;
   var d = (c && c.data) || {};
+  var isNew = !c;
   $('ctId').value = c ? c.id : ''; $('ctEmpId').value = empId;
   $('ctWorker').value = e.name + ' (' + e.user + ') · ' + e.company;
   $('ctFormYear').value = (c && c.year) || ctYear || defaultContractYear();
-  $('ctTemplate').value = (c && c.templateType) || (e.workType === '무기직' ? 'open' : (e.workType === '초단시간' ? 'short' : 'fixed'));
+  var tpl = (c && c.templateType) || (e.workType === '무기직' ? 'open' : (e.workType === '초단시간' ? 'short' : 'fixed'));
+  $('ctTemplate').value = tpl;
   $('ctEmployerName').value = d.employerName || e.company || st.company || '';
   $('ctCeo').value = d.ceoName || st.employerCeo || '';
   $('ctEmployerAddr').value = d.employerAddr || st.employerAddr || '';
@@ -2202,16 +2422,57 @@ function openContractModal(empId, contractId) {
   $('ctWorkplace').value = d.workplace || e.building || e.dept || '';
   $('ctPayDay').value = d.payDay || e.payDay || '익월 5일';
   $('ctDate').value = d.date || todayStr();
-  $('ctDuties').value = d.duties || defaultDutiesClient(e.pos);
   $('ctMsg').textContent = ''; $('ctNote').value = d.note || '';
+  $('ctPeriodHint').textContent = '';
+  // v1.2.1 옵션 — 저장된 값이 없으면 직무·고용형태 기준 자동 추천
+  var recDuty = ctRecommendDuty(e.pos);
+  var dutyId = d.dutyPreset !== undefined ? d.dutyPreset : (recDuty || 'custom');
+  ctFillDutyPresetOptions(dutyId);
+  var dutyDef = ctDutyPresets().filter(function (p) { return p.id === $('ctDutyPreset').value })[0];
+  $('ctDuties').value = d.duties || (dutyDef ? dutyDef.duties : defaultDutiesClient(e.pos));
+  $('ctDutiesChange').value = d.dutiesChange || (dutyDef ? dutyDef.change : 'standard');
+  $('ctWorkplaceMode').value = d.workplaceMode || 'building';
+  $('ctLeaveType').value = d.leaveType || (tpl === 'short' ? 'none_short' : 'promote');
+  $('ctWeeklyHolidayDays').value = d.weeklyHolidayDays || 1;
+  $('ctWageNoteType').value = d.wageNoteType || 'standard';
+  $('ctSettleNote').checked = !!d.settleNote;
+  $('ctSuccession').checked = !!d.succession;
+  $('ctSuccessionCompany').value = d.successionCompany || '';
+  $('ctDismissType').value = d.dismissType || 'standard';
+  $('ctIncludeContractTermination').checked = !!d.includeContractTermination;
+  $('ctIncludeWageDeduction50').checked = !!d.includeWageDeduction50;
+  $('ctJunyong').checked = !!d.junyong;
+  $('ctSpecialNote').value = d.specialNote || '';
+  $('ctESign').checked = d.eSign === undefined ? isNew : !!d.eSign;
   var wage = (Number(e.basePay) || 0) + (Number(e.mealPay) || 0) + (Number(e.otherPay) || 0);
   $('ctTotalWage').value = d.totalWage || formatMoney(wage) || '';
   $('ctRows').querySelectorAll('.ct-row:not(.ct-head)').forEach(function (n) { n.remove() });
   if (d.workRows && d.workRows.length) d.workRows.forEach(function (w) { addContractRow(w) });
   else addContractRow({ day: e.workDays || '평일', time: e.workHours || '', breakH: '', workH: '', hourly: '', wage: formatMoney(wage) });
-  ctTemplateChanged();
+  // 임금표 별도행
+  $('ctWageComps').innerHTML = '';
+  if (d.wageComponents && d.wageComponents.length) d.wageComponents.forEach(function (w) { addWageCompRow(w.label, w.amount) });
+  else if (isNew) {
+    if (Number(e.basePay) > 0) addWageCompRow('기본급', e.basePay);
+    if (Number(e.mealPay) > 0) addWageCompRow('식대', e.mealPay);
+    if (Number(e.otherPay) > 0) addWageCompRow('기타수당', e.otherPay);
+  }
+  $('ctCompSum').textContent = '';
+  ctCompSumDisplay();
+  // 새 계약서: 직무 기준으로 경비형/임원·법무팀형 프리셋 자동 적용 (위험 조항은 해제 유지)
+  if (isNew) {
+    if (tpl !== 'short' && /법무|경리|임원|이사|상무|전무/.test(String(e.pos || ''))) applyContractPreset('exec');
+    else if (tpl !== 'short' && /경비/.test(String(e.pos || ''))) applyContractPreset('guard');
+    else applyContractPreset('standard');
+  }
+  ctWorkplaceModeChanged(); ctSuccessionChanged(); ctRiskChanged(); ctTemplateChanged();
   $('contractModal').style.display = 'flex'; document.body.style.overflow = 'hidden';
   try { $('contractModal').scrollTop = 0 } catch (er) { }
+}
+function ctCompSumDisplay(){
+  var comps = collectWageComps().filter(function(x){ return x.label && Number(x.amount) > 0 });
+  var sum = comps.reduce(function(s, x){ return s + Number(x.amount) }, 0);
+  $('ctCompSum').textContent = sum ? ('별도행 합계 ' + sum.toLocaleString('en-US') + '원 → 월 급여 합계에 자동 반영') : '';
 }
 function addContractRow(w) {
   w = w || {};
@@ -2225,7 +2486,16 @@ function addContractRow(w) {
     '<button type="button" class="small danger" onclick="this.parentNode.remove();">삭제</button>';
   $('ctRows').appendChild(div);
 }
-function ctTemplateChanged() { var open = $('ctTemplate').value === 'open'; $('ctEndWrap').style.display = open ? 'none' : ''; }
+function ctTemplateChanged() {
+  var tpl = $('ctTemplate').value, open = tpl === 'open', short = tpl === 'short';
+  $('ctEndWrap').style.display = open ? 'none' : '';
+  if (short) $('ctLeaveType').value = 'none_short';
+  $('ctTemplateHint').style.display = open ? '' : 'none';
+  $('ctTemplateHint').innerHTML = open
+    ? 'ℹ 실제 계약서 542건에는 무기직(기간의 정함 없음) 양식이 0건입니다(전부 기간제). 필요한 경우에만 사용하세요.'
+    : '';
+  ctLeaveChanged();
+}
 function closeContractModal() { $('contractModal').style.display = 'none'; document.body.style.overflow = ''; }
 function collectContractRows() {
   var out = []; document.querySelectorAll('#ctRows .ct-row:not(.ct-head)').forEach(function (r) {
@@ -2235,13 +2505,31 @@ function collectContractRows() {
   });
   return out;
 }
+function ctPresetLabel(c) {
+  var d = (c && c.data) || {};
+  if (d.dismissType === 'guard') return '경비형';
+  if (d.dismissType === 'exec' || d.wageNoteType === 'exec') return '임원·법무팀형';
+  if (d.leaveType === 'none_short' || c.templateType === 'short') return '초단 법령 기준';
+  return '';
+}
 function saveContractDoc(doPrint) {
   var rrn = $('ctRrn') ? $('ctRrn').value.trim() : '';
+  var tplVal = $('ctTemplate').value;
   var data = { employerName: $('ctEmployerName').value.trim(), ceoName: $('ctCeo').value.trim(), employerAddr: $('ctEmployerAddr').value.trim(),
     workerName: $('ctWorkerName').value.trim(), birthDate: $('ctBirth').value, workerAddr: $('ctWorkerAddr').value.trim(), workerPhone: $('ctWorkerPhone').value.trim(),
-    contractStart: $('ctStart').value, contractEnd: $('ctTemplate').value === 'open' ? '' : $('ctEnd').value,
+    contractStart: $('ctStart').value, contractEnd: tplVal === 'open' ? '' : $('ctEnd').value,
     workplace: $('ctWorkplace').value.trim(), duties: $('ctDuties').value.trim(), workRows: collectContractRows(), totalWage: $('ctTotalWage').value.trim(),
-    payDay: $('ctPayDay').value.trim(), date: $('ctDate').value, note: $('ctNote').value.trim() };
+    payDay: $('ctPayDay').value.trim(), date: $('ctDate').value, note: $('ctNote').value.trim(),
+    dutyPreset: $('ctDutyPreset').value, dutiesChange: $('ctDutiesChange').value,
+    leaveType: tplVal === 'short' ? 'none_short' : $('ctLeaveType').value,
+    wageNoteType: $('ctWageNoteType').value, settleNote: $('ctSettleNote').checked,
+    succession: $('ctSuccession').checked, successionCompany: $('ctSuccessionCompany').value.trim(),
+    workplaceMode: $('ctWorkplaceMode').value, weeklyHolidayDays: Number($('ctWeeklyHolidayDays').value) || 1,
+    dismissType: $('ctDismissType').value,
+    includeContractTermination: $('ctIncludeContractTermination').checked,
+    includeWageDeduction50: $('ctIncludeWageDeduction50').checked,
+    junyong: $('ctJunyong').checked, specialNote: $('ctSpecialNote').value.trim(),
+    eSign: $('ctESign').checked, wageComponents: collectWageComps() };
   // 주민등록번호(rrn)는 서버로 보내지 않는다. 인쇄 직전 화면에만 URL 조각(#rrn=)으로 넘긴다.
   $('ctMsg').textContent = '저장 중…';
   var pw = doPrint ? window.open('about:blank', '_blank') : null;

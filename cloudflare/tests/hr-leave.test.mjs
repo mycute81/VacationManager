@@ -408,6 +408,105 @@ check('계약서: 없는 번호 404', (await raw('/api/contract/nope', { token: 
 check('계약서 저장 데이터 최소화(주민번호 미저장)', !sqlite.prepare('SELECT data_json FROM contracts WHERE id=?').get(cSave.body.id).data_json.includes('주민등록') && !sqlite.prepare('SELECT data_json FROM contracts WHERE id=?').get(cSave.body.id).data_json.includes('rrn'));
 
 // =====================================================================
+// E-2. v1.2.1 근로계약서 안전 기준(옵션 확장) — 업무내용 7종·연차 5변형·임금표 별도행·고용승계·프리셋·위험 조항 기본 OFF
+// =====================================================================
+const cdMeta = await api('contractData', { year: Y }, at);
+const dutyIds = (cdMeta.body.dutyPresets || []).map(x => x.id);
+const dutyOf = id => (cdMeta.body.dutyPresets || []).find(x => x.id === id) || {};
+check('v1.2.1: 업무내용 실물 원문 프리셋 7종 제공', dutyIds.length === 7 && ['cleaning', 'manager', 'parking', 'assistant', 'accounting', 'legal', 'guard'].every(id => dutyIds.includes(id))
+  && dutyOf('cleaning').duties === '① 건물 청소'
+  && dutyOf('manager').duties.includes('① 관리비 부과/징수') && dutyOf('manager').duties.includes('⑥ 기타 건물관리와 관련된 제반 업무')
+  && dutyOf('parking').duties === '① 주차관리 및 청소'
+  && dutyOf('assistant').duties.includes('① 관리소장 업무보조')
+  && dutyOf('accounting').duties === '① 관리비 산출 및 기타 경리업무'
+  && dutyOf('legal').duties.includes('① 미납관리비 관련업무') && dutyOf('legal').duties.includes('③소송 및 법원 관련 업무')
+  && dutyOf('guard').duties === '① 시설물 경비', JSON.stringify(dutyIds));
+check('v1.2.1: 기본 양식 id 3종 유지(기존 호환)', cdMeta.body.templates.length === 3 && cdMeta.body.templates.map(t => t.id).join(',') === 'fixed,open,short');
+// 박민수(경비)는 기존 테스트에서 계약서가 없으므로 임시 계약서 1건을 갱신·재사용하고 마지막에 삭제한다(백업 테스트의 계약서 3건 유지).
+const { duties: _ctDuties, ...contractDataNoDuties } = contractData;
+const parkBase = { ...contractDataNoDuties, workerName: '박민수', workplace: '라온타워' };
+const tempContractIds = new Set();
+async function savePark(data, tag) {
+  const r = await api('contractSave', { empId: park.id, year: Y, templateType: 'fixed', data: { ...parkBase, ...data } }, at);
+  check('v1.2.1 저장: ' + tag, r.status === 200 && r.body.ok && !!r.body.id, JSON.stringify(r.body));
+  if (r.body && r.body.id) tempContractIds.add(r.body.id);
+  return { id: r.body.id, html: await raw('/api/contract/' + r.body.id, { token: at }) };
+}
+// 1) 기본값 — 위험 조항 2종 기본 OFF, 전자서명 동의 기본 ON, 직무(경비) 자동 추천
+const vp1 = await savePark({ dutyPreset: 'guard', dutiesChange: 'standard', dismissType: 'guard' }, '기본값(경비형 해지)');
+const vp1json = JSON.parse(sqlite.prepare('SELECT data_json FROM contracts WHERE id=?').get(vp1.id).data_json);
+check('v1.2.1 기본값: 위험 조항 2종 기본 OFF', vp1json.includeContractTermination === false && vp1json.includeWageDeduction50 === false, JSON.stringify({ a: vp1json.includeContractTermination, b: vp1json.includeWageDeduction50 }));
+check('v1.2.1 기본값: 전자문서·모바일 전자서명 동의 기본 ON', vp1json.eSign === true && vp1.html.text.includes('전자문서 및 사내 시스템의 모바일 전자서명을 서면 교부·서명과 동일한 효력으로 인정한다.'));
+check('v1.2.1 직무 자동 추천: 경비 → 업무내용 "① 시설물 경비"', vp1.html.text.includes('① 시설물 경비') && vp1json.dutyPreset === 'guard');
+check('v1.2.1 위험 조항 OFF 인쇄: 도급계약 해지 즉시 당연해지·급여 50% 공제·경고 배지 없음', !vp1.html.text.includes('사용자의 발주처와의 도급계약의 해지가 있을 때') && !vp1.html.text.includes('급여의 50%는 지급하지 아니한다') && !vp1.html.text.includes('법적 검토 필요'));
+check('v1.2.1 경비형 해지 ③ 변형 문구 + ⑦은 선택 시에만', vp1.html.text.includes('③ 근로자가 근무하는 사용자의 발주처와의 도급계약이 해지가 되는데 중대한 영향을 미쳤을 때.') && !vp1.html.text.includes('⑦ 근로자가 근무하는 사용자의 발주처와의 도급계약이 해지가 되었을 때'));
+check('v1.2.1 업무내용 변경권 문구(미화·소장형)', vp1.html.text.includes('“갑”은 필요시 “을”의 업무내용을 변경할 수 있으며'));
+// 2) 초단시간 법령 기준 강제 + 모순 방지
+const shortForced = await api('contractSave', { empId: park.id, year: Y, templateType: 'short', data: { ...parkBase, leaveType: 'promote', duties: '① 시설물 경비' } }, at);
+if (shortForced.body && shortForced.body.id) tempContractIds.add(shortForced.body.id);
+const shortJson = JSON.parse(sqlite.prepare('SELECT data_json FROM contracts WHERE id=?').get(shortForced.body.id).data_json);
+const shortHtml = await raw('/api/contract/' + shortForced.body.id, { token: at });
+check('v1.2.1 초단시간: 연차 법령 기준 강제(leaveType none_short)', shortJson.leaveType === 'none_short' && shortHtml.text.includes('주 15시간 미만 초단근로자인 경우 연차휴가 해당 없음을 확인한다.') && !shortHtml.text.includes('연차사용촉진제도 시행)'));
+check('v1.2.1 초단시간: 퇴직금 미지급 문구·DC형 퇴직금 문구 없음', shortHtml.text.includes('주 15시간 미만 초단근로자의 경우 근로기준법에 따른 법령에 따라 지급되지 아니한다.') && !shortHtml.text.includes('DC형 퇴직연금'));
+const fixedShortLaw = await savePark({ leaveType: 'none_short', duties: '① 건물 청소', dutyPreset: 'cleaning' }, '초단 법령 기준(기간제·모순 방지)');
+check('v1.2.1 초단 법령 기준(기간제): 연차 해당 없음 + 퇴직금 미지급 동시 적용', fixedShortLaw.html.text.includes('연차휴가 해당 없음') && fixedShortLaw.html.text.includes('지급되지 아니한다') && !fixedShortLaw.html.text.includes('DC형 퇴직연금'));
+// 3) 고용승계 ※ 문구
+const succ = await savePark({ duties: '① 건물 청소', succession: true, successionCompany: '(주)강동비엠씨' }, '고용승계');
+check('v1.2.1 고용승계 ※ 문구 삽입', succ.html.text.includes('※ 퇴직금 산정,승급 등 모든 근로관계에 대하여 고용승계에 따른 (주)강동비엠씨 사업장의 근속기간을 적용한다.'));
+const noSucc = await savePark({ duties: '① 건물 청소' }, '고용승계 해제');
+check('v1.2.1 고용승계 미체크 시 ※ 문구 없음', !noSucc.html.text.includes('고용승계에 따른'));
+// 4) 연차수당 3변형(급여 포함 / 상·하반기 분할 / 급여표 별도행) + 일반 부과
+const lvInc = await savePark({ leaveType: 'pay_included', duties: '① 건물 청소' }, '연차수당 급여 포함형');
+check('v1.2.1 연차 직접: 급여 포함형', lvInc.html.text.includes('연차사용촉진제도를 시행중이나 업무 특성상 연차수당은 급여에 포함하여 지급한다.'));
+const lvHalf = await savePark({ leaveType: 'pay_semiannual', duties: '① 건물 청소' }, '연차수당 상/하반기 분할 지급형');
+check('v1.2.1 연차 직접: 상/하반기 분할 지급형', lvHalf.html.text.includes('미사용 연차수당은 상/하반기로 나누어 지급한다'));
+const lvGen = await savePark({ leaveType: 'general', duties: '① 건물 청소' }, '일반 부과형(촉진문구 없음)');
+check('v1.2.1 연차 직접: 일반 부과(촉진문구 없음)', lvGen.html.text.includes('② 연차휴가: 근로기준법에 따른 법령에 따라 부과한다.') && !lvGen.html.text.includes('연차사용촉진제도 시행)') && !lvGen.html.text.includes('연차수당은 급여에 포함'));
+const lvRow = await savePark({ leaveType: 'promote', duties: '① 건물 청소', totalWage: '',
+  wageComponents: [{ label: '기본급', amount: '1500000' }, { label: '식대', amount: '100000' }, { label: '유류비', amount: '0' }, { label: '연차수당', amount: '50000' }] }, '연차수당 급여표 별도행');
+check('v1.2.1 연차수당 별도행: 임금표 행 + 연차 조항은 촉진 유지', lvRow.html.text.includes('<td colspan="5" class="wlbl">연차수당</td><td class="wc">50,000원</td>') && lvRow.html.text.includes('연차사용촉진제도 시행)'));
+check('v1.2.1 임금표 별도행: 기본급·식대·연차수당 표시', lvRow.html.text.includes('>기본급</td>') && lvRow.html.text.includes('1,500,000원') && lvRow.html.text.includes('>식대</td>') && lvRow.html.text.includes('100,000원'));
+check('v1.2.1 임금표 별도행: 빈 0원 행(유류비)은 인쇄에서 숨김', !lvRow.html.text.includes('>유류비</td>'));
+check('v1.2.1 임금표 별도행: 합계 비었으면 별도행 자동 합계(1,650,000원)', lvRow.html.text.includes('<td colspan="5">급&nbsp;&nbsp;여</td><td>1,650,000원</td>'));
+// 5) 전자문서·모바일 전자서명 동의 해제
+const noSign = await savePark({ duties: '① 건물 청소', eSign: false }, '전자서명 동의 해제');
+check('v1.2.1 전자서명 동의 해제 시 문구 없음', !noSign.html.text.includes('전자서명을 서면 교부·서명과 동일한 효력으로 인정한다'));
+// 6) 임원·법무팀형 프리셋 — 위험 조항 기본 OFF vs 선택 ON(+경고 배지)
+const execSafe = await savePark({ duties: '① 시설물 경비', dismissType: 'exec', wageNoteType: 'exec', junyong: true, workplaceMode: 'company_assigned' }, '임원·법무팀형(위험 조항 기본 OFF)');
+check('v1.2.1 임원·법무팀형 기본: 위험 조항 없이 ①~③ 당연해지·6항목', execSafe.html.text.includes('①~③항의 사유에 해당하는 경우 그다음 날로 당연 해지된다.') && !execSafe.html.text.includes('도급계약의 해지가 있을 때') && !execSafe.html.text.includes('급여의 50%') && !execSafe.html.text.includes('법적 검토 필요'));
+const riskOn = await savePark({ duties: '① 시설물 경비', dismissType: 'exec', includeContractTermination: true, includeWageDeduction50: true, wageNoteType: 'exec', junyong: true, workplaceMode: 'company_assigned' }, '임원·법무팀형(위험 조항 선택 ON)');
+check('v1.2.1 위험 조항 ON: 도급계약 해지 즉시 당연해지 + 급여 50% 공제 + ①~④ 당연해지', riskOn.html.text.includes('① 사용자의 발주처와의 도급계약의 해지가 있을 때.') && riskOn.html.text.includes('급여의 50%는 지급하지 아니한다') && riskOn.html.text.includes('①~④항의 사유에 해당하는 경우 그다음 날로 당연 해지된다.'));
+check('v1.2.1 위험 조항 ON 경고 배지', riskOn.html.text.includes('법적 검토 필요: 부당해고·임금전액지급 위반 소지가 있어 노무사 확인 후 사용하세요.'));
+check('v1.2.1 임원·법무팀형: 임금 유의 5항(갑근세·주민세, 휴일수당)·준용·근로장소 회사 지정', riskOn.html.text.includes('갑근세 및 주민세') && riskOn.html.text.includes('휴일근로에 대한 수당') && riskOn.html.text.includes('⑤ "을"은 "갑"의 업무 특성상') && riskOn.html.text.includes('본 계약서에서 정하지 아니한 사항은 관계법령') && riskOn.html.text.includes('회사가 지정하는 곳으로 하며 이에 이의제기시 본 계약은 자동 해지되는 것으로 함.'));
+// 7) 정산문구·주휴일·근로장소 공란·휴일·휴가 특약·업무내용 변경권 3변형
+const misc = await savePark({ duties: '① 주차관리 및 청소', dutyPreset: 'parking', dutiesChange: 'parking', settleNote: true, weeklyHolidayDays: 2, workplaceMode: 'blank',
+  specialNote: '인제빌딩은 연차휴가를 월 2일간 오후 근무시간을 조기 퇴근으로 대체하기로 한다.' }, '정산문구·주휴일·근로장소 공란·특약');
+check('v1.2.1 정산문구 옵션', misc.html.text.includes('(근로시간 산정이 가능한 경우 수당을 정산)'));
+check('v1.2.1 주휴일 일수 변경(매주 2일)', misc.html.text.includes('주휴일(매주 2일)'));
+check('v1.2.1 근로장소 공란 모드(건물명 없이 ※ 문단만)', !misc.html.text.includes('근무 장소는 “갑”의 사업장 내') && misc.html.text.includes('※ 위 내용에도 불구하고 “갑”은 사업상 필요하다고 인정할 경우'));
+check('v1.2.1 휴일·휴가 특약(인제빌딩 조기퇴근 대체)', misc.html.text.includes('- 인제빌딩은 연차휴가를 월 2일간 오후 근무시간을 조기 퇴근으로 대체하기로 한다.'));
+check('v1.2.1 업무내용 변경권 주차형', misc.html.text.includes('근무 장소 및 관리건물을 변경하거나'));
+const execDuty = await savePark({ duties: '① 미납관리비 관련업무 ② 법무에 관련한 전반적인 업무 ③소송 및 법원 관련 업무', dutyPreset: 'legal', dutiesChange: 'exec' }, '업무내용 법무·변경권 임원형');
+check('v1.2.1 업무내용 변경권 임원·법무형', execDuty.html.text.includes('근무 장소 및 관련업무를 변경하거나'));
+// 8) 오타 정리(촉잔·촉지·촉진젠·총진 없음) + 전자서명 없는 구버전 저장분 호환
+const typoHtml = [vp1.html.text, lvInc.html.text, execSafe.html.text, misc.html.text].join('\n');
+check('v1.2.1 오타 정리: 촉잔·촉지·촉진젠·총진 없음 + 정확한 표기', !/촉잔|촉지|촉진젠|총진/.test(typoHtml) && vp1.html.text.includes('부과한다.(연차사용촉진제도 시행)'));
+// 9) 화면(index.html) 정적 확인
+const htmlV121 = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+for (const token of ['id="ctPresets"', 'id="ctDutyPreset"', 'id="ctDutiesChange"', 'id="ctWorkplaceMode"', 'id="ctLeaveType"', 'id="ctWeeklyHolidayDays"',
+  'id="ctWageComps"', 'id="ctSettleNote"', 'id="ctSuccession"', 'id="ctSuccessionCompany"', 'id="ctDismissType"', 'id="ctJunyong"',
+  'id="ctIncludeContractTermination"', 'id="ctIncludeWageDeduction50"', 'id="ctRiskWarn"', 'id="ctESign"', 'id="ctSpecialNote"', 'id="ctShortNotice"', 'id="ctTemplateHint"',
+  'function applyContractPreset', 'function setContractPeriod', 'function addWageComp', 'function ctLeaveChanged', 'function ctRiskChanged', 'function ctDutyPresetChanged',
+  '법적 검토 필요: 부당해고·임금전액지급 위반 소지가 있어 노무사 확인 후 사용하세요.', '전자문서 및 사내 시스템의 모바일 전자서명을 서면 교부·서명과 동일한 효력으로 인정한다.',
+  'setContractPeriod(6)', 'setContractPeriod(12)', 'setContractPeriod(3)', 'setContractPeriod(1)', '초단시간 근로계약서는 주 15시간 미만 근로자 기준으로', '무기직(기간의 정함 없음) 양식이 0건'])
+  check(`v1.2.1 화면 요소: ${token}`, htmlV121.includes(token));
+check('v1.2.1 화면: 위험 조항 체크박스 기본 미체크', /id="ctIncludeContractTermination" onchange="ctRiskChanged\(\)">/.test(htmlV121) && !/id="ctIncludeContractTermination"[^>]*checked/.test(htmlV121) && !/id="ctIncludeWageDeduction50"[^>]*checked/.test(htmlV121));
+check('v1.2.1 화면: 전자문서·전자서명 동의 기본 체크', /id="ctESign"[^>]*checked/.test(htmlV121));
+// 임시 계약서 정리 — 이후 백업 테스트가 기대하는 계약서 3건 유지
+for (const id of tempContractIds) await api('contractDelete', { id }, at);
+check('v1.2.1 임시 계약서 정리 후 계약서 3건 유지', sqlite.prepare('SELECT COUNT(*) c FROM contracts').get().c === 3, String(sqlite.prepare('SELECT COUNT(*) c FROM contracts').get().c));
+
+// =====================================================================
 // F. 10월(2차) 사용일 랜덤 지정
 // =====================================================================
 // 확인완료 직원 하나(이영희)를 추가해 제외 대상 검증
@@ -626,7 +725,7 @@ check('손상 백업(새 테이블 형식 오류) 거부', (await api('admin/res
 // J. 버전 · 화면 정적 확인
 // =====================================================================
 const v = await raw('/api/version');
-check('버전 API: v1.2.0 · build cloudflare-2026-12-28a', v.status === 200 && v.body.version === '1.2.0' && v.body.build === 'cloudflare-2026-12-28a');
+check('버전 API: v1.2.1 · build cloudflare-2026-12-28b', v.status === 200 && v.body.version === '1.2.1' && v.body.build === 'cloudflare-2026-12-28b');
 const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
 for (const token of ['id="homeMain"', 'id="hrMain"', 'id="cardRandom"', 'id="cardRefusal"', 'id="cardMail"', 'id="cardContracts"',
   'id="contractModal"', 'id="syncBoxHr"', 'id="syncBoxLeave"', 'id="mailPreviewModal"',
@@ -636,7 +735,7 @@ for (const token of ['id="homeMain"', 'id="hrMain"', 'id="cardRandom"', 'id="car
   'syncKeepBlank_', '빈 칸 유지', '(미입력)', 'id="empMissing"', 'id="empMissingBadges"', 'function empIssueFlags', 'function renderEmpMissingBadges', 'function setEmpMissing',
   '이메일 없음', '연락처 없음', '급여 미입력', '주소 없음', '계약서 미작성',
   '↔ 연차관리로', '↔ 근로자관리로', '🏠 홈', '연차관리 프로그램', '근로자 관리 프로그램',
-  "var APP_VERSION = '1.2.0'", '<meta name="app-version" content="1.2.0">'])
+  "var APP_VERSION = '1.2.1'", '<meta name="app-version" content="1.2.1">'])
   check(`화면 요소: ${token}`, html.includes(token));
 check('화면: 연차관리 프로그램 상단 전환 버튼·홈 버튼', html.includes('goProgram(\'hr\')') && html.includes('goProgram(\'leave\')') && html.includes('location.pathname'));
 check('화면: 메일 미설정 안내 문구 유지', html.includes('RESEND_API_KEY'));
